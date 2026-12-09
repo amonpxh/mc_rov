@@ -9,9 +9,12 @@
 - F6 conserva en el formulario la versión de la constancia al abrirlo.
   Una segunda confirmación con fecha distinta exige reabrir para corregir.
   Los reintentos con el mismo dato siguen siendo idempotentes.
-- Pasaron las 23 pruebas puras de volumen, incluida la agregación semanal.
-  Los casos de navegador y Odoo nativo quedan pendientes para el candidato.
-  El PR sigue en borrador, sin integración ni despliegue.
+- Se publicó `1e78e5e` en el #133 en borrador. Lint, Gitleaks, título y
+  versionado pasaron. La simulación JS del componente falló al importar
+  `deserializeDate` en Selección de pruebas. Ese paso impidió ejecutar la
+  carrera F6 y el navegador en la base efímera. El contrato de fechas del
+  simulador se corrigió localmente y las 236 pruebas puras pasaron.
+  Falta publicar la corrección para validar Odoo. Sin integración ni despliegue.
 
 ## Cierre del ensayo y candidato del PR #133 — 2026-12-09
 
