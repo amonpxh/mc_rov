@@ -17,6 +17,18 @@ class NewAcceptanceWizard(models.TransientModel):
     rnd_id = fields.Many2one("mc.rov.revision", string="Prueba de rendimiento", required=True)
     trn_id = fields.Many2one("mc.rov.revision", string="Prueba en terreno", required=True)
     eligible_lot_ids = fields.Many2many("stock.lot", compute="_compute_eligible_lots")
+    eligible_protocol_ids = fields.Many2many(
+        "mc.rov.revision", compute="_compute_eligible_protocols"
+    )
+
+    @api.depends("lot_id")
+    @api.depends_context("uid", "allowed_company_ids")
+    def _compute_eligible_protocols(self):
+        service = self.env["mc.rov.new.acceptance"]
+        for wizard in self:
+            wizard.eligible_protocol_ids = (
+                service._unused_draft_protocols(wizard.lot_id) if wizard.lot_id else False
+            )
 
     @api.depends("production_id")
     @api.depends_context("uid", "allowed_company_ids")
@@ -38,8 +50,8 @@ class NewAcceptanceWizard(models.TransientModel):
     def action_start(self):
         self.ensure_one()
         self.check_access("write")
-        self.env["mc.rov.new.acceptance"].start_attempt(
-            self.production_id.id, self.lot_id.id, self.rnd_id.id, self.trn_id.id
+        self.env["mc.rov.new.acceptance"]._start_automatic_attempt(
+            self.production_id, self.lot_id, self.rnd_id, self.trn_id
         )
         return {
             "type": "ir.actions.act_window",
@@ -81,7 +93,7 @@ class NewAcceptanceManufacturingEntry(models.Model):
         lots = self._new_acceptance_output_lots()
         return {
             "type": "ir.actions.act_window",
-            "name": _("Iniciar aceptación de equipo nuevo"),
+            "name": _("Elegir pruebas"),
             "res_model": "mc.rov.new.acceptance.wizard",
             "view_mode": "form",
             "views": [(self.env.ref("mc_rov.view_mc_rov_new_acceptance_wizard_form").id, "form")],

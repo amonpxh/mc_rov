@@ -6,6 +6,7 @@
         <field name="arch" type="xml">
             <form>
                 <field name="kind" invisible="1"/>
+                <field name="native_custody" invisible="1"/>
                 <group>
                     <field name="picking_id" options="{'no_open': True}"/>
                     <field name="mode" invisible="kind == 'invalidated'" required="kind != 'invalidated'"/>
@@ -14,7 +15,7 @@
                            required="kind != 'invalidated' and precision == 'date'"/>
                     <field name="effective_at" invisible="kind == 'invalidated' or precision != 'datetime'"
                            required="kind != 'invalidated' and precision == 'datetime'"/>
-                    <field name="attachment_id" invisible="kind == 'invalidated'" required="kind != 'invalidated'"
+                    <field name="attachment_id" invisible="kind == 'invalidated'" required="kind != 'invalidated' and not native_custody"
                            domain="[('res_model', '=', 'stock.picking'), ('res_id', '=', picking_id),
                                     '|', ('res_field', '=', False), ('res_field', '=', 'signature')]"
                            options="{'no_create': True, 'no_open': True}"/>

@@ -89,7 +89,7 @@ class DetentionOrderPresentation(models.AbstractModel):
                 else Markup("<p>{}</p>").format(_("Sin detenciones registradas."))
             )
 
-    def _open_detention(self, decision):
+    def _open_detention(self, decision, work_line=None):
         self.ensure_one()
         service = self.env["mc.rov.detention.service"]
         source = service._source(self._name, self.id, "write")
@@ -97,6 +97,7 @@ class DetentionOrderPresentation(models.AbstractModel):
             "default_repair_id": source.id if source._name == "repair.order" else False,
             "default_production_id": (source.id if source._name == "mrp.production" else False),
             "default_decision": decision,
+            "default_work_line_id": work_line.id if work_line else False,
         }
         action = {
             "type": "ir.actions.act_window",
@@ -114,6 +115,11 @@ class DetentionOrderPresentation(models.AbstractModel):
                 raise UserError(_("La orden debe estar confirmada y abierta."))
         else:
             rows = service._rows(source).filtered(lambda row: not row.ended_at)
+            if work_line:
+                rows = rows.filtered(
+                    lambda row: row.work_line_id.id == work_line.id
+                    and row.actor_id.id == self.env.uid
+                )
             if not rows:
                 raise UserError(_("La orden no tiene detenciones abiertas."))
             wizard = (
@@ -133,6 +139,8 @@ class DetentionOrderPresentation(models.AbstractModel):
                     }
                 )
             )
+            if len(wizard.option_ids) == 1:
+                wizard.option_id = wizard.option_ids
             action["res_id"] = wizard.id
         return action
 

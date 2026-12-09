@@ -7,7 +7,11 @@
             <form string="Preparar ficha de equipo nuevo">
                 <div class="alert alert-info" role="status">
                     Puede seleccionar pruebas en borrador para preparar una vista previa.
-                    Para emitir la ficha, ambas pruebas deben estar confirmadas y aprobadas.
+                </div>
+                <div name="mc_fen_tests_pending" class="alert alert-warning" role="alert"
+                     invisible="not mc_fen_test_notice">
+                    <strong>Antes de emitir la ficha</strong>
+                    <field name="mc_fen_test_notice" readonly="1" nolabel="1" class="d-block"/>
                 </div>
                 <group>
                     <field name="lot_id" readonly="1"/>
@@ -18,7 +22,13 @@
                     <field name="observacion"/>
                 </group>
                 <footer>
-                    <button name="action_emitir" type="object" string="Emitir ficha" class="btn-primary"/>
+                    <field name="mc_fen_release_tracked" invisible="1" groups="mrp.group_mrp_manager"/>
+                    <button name="action_emitir" type="object" string="Emitir ficha y liberar"
+                            groups="mrp.group_mrp_manager" class="btn-primary"
+                            invisible="not mc_fen_release_tracked"/>
+                    <button name="action_emitir" type="object" string="Emitir ficha"
+                            groups="mrp.group_mrp_manager" class="btn-primary"
+                            invisible="mc_fen_release_tracked"/>
                     <button name="action_guardar_borrador" type="object" string="Guardar borrador" class="btn-secondary"/>
                     <button string="Cancelar" special="cancel"/>
                 </footer>
@@ -39,8 +49,13 @@
         <field name="arch" type="xml">
             <form string="Ficha de equipo nuevo">
                 <header>
+                    <field name="mc_fen_release_tracked" invisible="1" groups="mrp.group_mrp_manager"/>
+                    <button name="action_emitir" type="object" string="Emitir ficha y liberar"
+                            groups="mrp.group_mrp_manager"
+                            class="btn-primary" invisible="estado != 'borrador' or not mc_fen_release_tracked"/>
                     <button name="action_emitir" type="object" string="Emitir ficha"
-                            class="btn-primary" invisible="estado != 'borrador'"/>
+                            groups="mrp.group_mrp_manager" class="btn-primary"
+                            invisible="estado != 'borrador' or mc_fen_release_tracked"/>
                     <button name="action_descargar" type="object" string="Imprimir ficha"
                             class="btn-secondary" invisible="estado != 'emitida'"/>
                     <button name="action_descargar" type="object" string="Vista previa"
@@ -63,6 +78,11 @@
                         </button>
                     </div>
                     <h1><field name="name" readonly="1"/></h1>
+                    <div name="mc_fen_tests_pending" class="alert alert-warning" role="alert"
+                         invisible="estado != 'borrador' or not mc_fen_test_notice">
+                        <strong>Antes de emitir la ficha</strong>
+                        <field name="mc_fen_test_notice" readonly="1" nolabel="1" class="d-block"/>
+                    </div>
                     <group>
                         <group>
                             <field name="lot_id" readonly="estado == 'emitida'"/>

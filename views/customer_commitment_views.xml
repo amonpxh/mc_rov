@@ -44,7 +44,11 @@
         <field name="arch" type="xml">
             <form string="Compromisos al cliente" create="0" edit="0" delete="0">
                 <field name="content" readonly="1" nolabel="1"/>
+                <field name="can_open_capture" invisible="1"/>
                 <footer>
+                    <button name="action_open_capture" string="Registrar o cambiar acuerdo" type="object"
+                            class="btn-primary" groups="mc_rov.group_customer_commitment_supervisor"
+                            invisible="not can_open_capture"/>
                     <button string="Cerrar" special="cancel" class="btn-secondary" data-hotkey="x"/>
                 </footer>
             </form>
@@ -56,14 +60,11 @@
         <field name="model">sale.order</field>
         <field name="inherit_id" ref="sale.view_order_form"/>
         <field name="arch" type="xml">
-            <header position="inside">
-                <field name="mc_can_capture_commitment" invisible="1"/>
-                <button name="action_mc_customer_commitments" type="object"
-                        string="Compromisos al cliente" groups="base.group_user"/>
-                <button name="action_mc_customer_commitment" type="object"
-                        string="Registrar acuerdo" groups="mc_rov.group_customer_commitment_supervisor"
-                        invisible="not mc_can_capture_commitment"/>
-            </header>
+            <field name="commitment_date" position="after">
+                <field name="mc_promise_reason_needed" invisible="1"/>
+                <field name="mc_commitment_change_reason" invisible="not mc_promise_reason_needed"
+                       required="mc_promise_reason_needed" groups="mc_rov.group_customer_commitment_supervisor"/>
+            </field>
         </field>
     </record>
 
@@ -72,14 +73,17 @@
         <field name="model">repair.order</field>
         <field name="inherit_id" ref="repair.view_repair_order_form"/>
         <field name="arch" type="xml">
-            <header position="inside">
+            <field name="schedule_date" position="after">
+                <field name="sale_order_id" invisible="1"/>
                 <field name="mc_can_capture_commitment" invisible="1"/>
-                <button name="action_mc_customer_commitments" type="object"
-                        string="Compromisos al cliente" groups="base.group_user"/>
-                <button name="action_mc_customer_commitment" type="object"
-                        string="Registrar acuerdo" groups="mc_rov.group_customer_commitment_supervisor"
-                        invisible="not mc_can_capture_commitment"/>
-            </header>
+                <field name="mc_promise_reason_needed" invisible="1"/>
+                <field name="mc_linked_promise_at" invisible="not sale_order_id or not lot_id"/>
+                <field name="mc_ready_promise_date" invisible="sale_order_id or not lot_id"
+                       readonly="not mc_can_capture_commitment or state in ['done', 'cancel']"/>
+                <field name="mc_ready_promise_status" invisible="not lot_id or not mc_ready_promise_status"/>
+                <field name="mc_commitment_change_reason" invisible="not mc_promise_reason_needed"
+                       required="mc_promise_reason_needed" groups="mc_rov.group_customer_commitment_supervisor"/>
+            </field>
         </field>
     </record>
 </odoo>

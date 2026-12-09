@@ -56,17 +56,20 @@ class TestRepairAcceptancePresentation(RevisionCommon):
             )
         )
 
-    def test_form_exposes_explicit_purpose_and_classification(self):
+    def test_form_hides_purpose_and_duplicate_outcome_fields(self):
         self._presentation()
         arch = self._arch()
-        for name in ("mc_acceptance_purpose", "mc_correction_required", "mc_retest_required"):
-            self.assertTrue(arch.xpath(f"//field[@name='{name}']"), name)
+        purpose = arch.xpath("//field[@name='mc_acceptance_purpose']")
+        self.assertTrue(purpose)
+        self.assertTrue(all(node.get("invisible") == "1" for node in purpose))
+        for name in ("mc_correction_required", "mc_retest_required"):
+            self.assertFalse(arch.xpath(f"//field[@name='{name}']"), name)
 
-    def test_form_has_start_and_real_failure_actions(self):
+    def test_form_uses_native_confirmation_for_final_acceptance(self):
         self._presentation()
         arch = self._arch()
         for name in ("action_start_final_acceptance", "action_record_final_failure"):
-            self.assertTrue(arch.xpath(f"//button[@name='{name}'][@type='object']"), name)
+            self.assertFalse(arch.xpath(f"//button[@name='{name}']"), name)
 
     def test_history_is_readonly_and_team_restricted(self):
         self._presentation()
@@ -124,10 +127,10 @@ class TestRepairAcceptancePresentation(RevisionCommon):
         self.assertIn("QA evidence", html)
         self.assertNotIn("<img", html)
 
-    def test_confirm_button_requires_pending_final_attempt(self):
+    def test_confirm_button_does_not_require_explicit_start(self):
         self._presentation()
         buttons = self._arch().xpath("//button[@name='action_confirmar']")
         self.assertTrue(buttons)
         self.assertTrue(
-            all("mc_final_attempt_pending" in row.get("invisible", "") for row in buttons)
+            all("mc_final_attempt_pending" not in row.get("invisible", "") for row in buttons)
         )

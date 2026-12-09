@@ -14,21 +14,15 @@ from .test_production_kpi_service import TestProductionKPIService
 
 @tagged("post_install", "-at_install", "production_kpi_capture")
 class TestProductionKPIRelease(AcceptanceActivityCommon):
-    """Supervisor deja evidencia explícita; emitir FEN no libera automáticamente."""
+    """Supervisor acredita emisión y liberación en la misma acción."""
 
     _pause = TestNewAcceptanceStart._pause
     _unit = TestNewAcceptanceStart._unit
     _complete = TestNewAcceptanceEvents._complete
 
-    def _feature(self):
-        self.assertTrue(
-            "mc.rov.unit.release.wizard" in self.env.registry.models, "Falta liberación explícita"
-        )
-
     _kpi_service = TestProductionKPIService._service
 
     def _accepted(self, customer=False):
-        self._feature()
         if not customer:
             production, lot, rnd, trn = self._unit()
         else:
@@ -53,7 +47,7 @@ class TestProductionKPIRelease(AcceptanceActivityCommon):
         trn.action_confirmar()
         return production, lot, rnd, trn
 
-    def _fen(self, unit, emit=True):
+    def _fen(self, unit):
         _production, lot, rnd, trn = unit
         fen = self.env["mc.rov.ficha.equipo.nuevo"].create(
             {
@@ -62,22 +56,7 @@ class TestProductionKPIRelease(AcceptanceActivityCommon):
                 "trn_id": trn.id,
             }
         )
-        if emit:
-            fen.action_emitir()
         return fen
-
-    def _wizard(self, unit, fen, reviewed=True, user=None):
-        model = self.env["mc.rov.unit.release.wizard"]
-        if user:
-            model = model.with_user(user)
-        return model.create(
-            {
-                "production_id": unit[0].id,
-                "lot_id": unit[1].id,
-                "fen_id": fen.id,
-                "no_blocking_nc": reviewed,
-            }
-        )
 
     def _events(self, kind, unit):
         return (
@@ -96,61 +75,91 @@ class TestProductionKPIRelease(AcceptanceActivityCommon):
         self.assertEqual(len(self._events("accepted", unit)), 1)
         self.assertFalse(self._events("released", unit))
 
-    def test_emitting_fen_does_not_release_unit(self):
-        unit = self._accepted()
-        self._fen(unit)
-        self.assertFalse(self._events("released", unit))
-
-    def test_supervisor_explicitly_releases_with_fen_and_nc_review(self):
+    def test_saving_draft_does_not_release_unit(self):
         unit = self._accepted()
         fen = self._fen(unit)
-        self._wizard(unit, fen).action_release()
+        self.assertEqual(fen.estado, "borrador")
+        self.assertFalse(self._events("released", unit))
+
+    def test_supervisor_emits_and_releases_with_one_action(self):
+        unit = self._accepted()
+        fen = self._fen(unit)
+        fen.action_emitir()
         event = self._events("released", unit)
         self.assertEqual(len(event), 1)
         self.assertEqual(event.payload["fen_id"], fen.id)
+        self.assertEqual(event.payload["pdf_attachment_id"], fen.pdf_attachment_id.id)
         self.assertEqual(event.actor_id, self.env.user)
         self.assertFalse(self._events("outbound", unit))
 
-    def test_draft_fen_cannot_release(self):
+    def test_missing_approved_proof_blocks_emission_and_release(self):
         unit = self._accepted()
-        with self.assertRaises(UserError):
-            self._wizard(unit, self._fen(unit, False)).action_release()
+        fen = self._fen(unit)
+        unit[2].action_volver_a_borrador()
+        self.assertIn("Rendimiento", fen.mc_fen_test_notice)
+        self.assertNotIn("Terreno", fen.mc_fen_test_notice)
+        with self.assertRaisesRegex(UserError, "confirme la prueba de Rendimiento"):
+            fen.action_emitir()
+        self.assertEqual(fen.estado, "borrador")
+        self.assertFalse(fen.pdf_attachment_id)
+        self.assertFalse(self._events("released", unit))
 
-    def test_unreviewed_nc_cannot_release(self):
+    def test_empty_report_rolls_back_emission_and_release(self):
         unit = self._accepted()
-        with self.assertRaises(UserError):
-            self._wizard(unit, self._fen(unit), reviewed=False).action_release()
+        fen = self._fen(unit)
+        with patch.object(
+            type(self.env["ir.actions.report"]), "_render_qweb_pdf", return_value=(b"", "pdf")
+        ):
+            with self.assertRaises(UserError):
+                fen.action_emitir()
+        self.assertEqual(fen.estado, "borrador")
+        self.assertFalse(fen.pdf_attachment_id)
+        self.assertFalse(self._events("released", unit))
 
-    def test_repeated_release_keeps_first_event(self):
+    def test_retry_keeps_first_pdf_and_release_event(self):
         unit = self._accepted()
-        wizard = self._wizard(unit, self._fen(unit))
-        wizard.action_release()
+        fen = self._fen(unit)
+        fen.action_emitir()
+        attachment = fen.pdf_attachment_id
         before = self._events("released", unit).read(["at", "payload", "actor_id"])
-        wizard.action_release()
+        with self.assertRaises(UserError):
+            fen.action_emitir()
+        self.assertEqual(fen.pdf_attachment_id, attachment)
         self.assertEqual(
             self._events("released", unit).read(["at", "payload", "actor_id"]), before
         )
 
-    def test_operator_cannot_impersonate_supervisor(self):
+    def test_operator_drafts_but_cannot_emit_or_forge_issuance(self):
         unit = self._accepted()
-        fen = self._fen(unit)
         user = new_test_user(
             self.env,
             login="qa_no_release_supervisor",
             groups="base.group_user,stock.group_stock_user,mrp.group_mrp_user",
         )
+        fen = self._fen(unit).with_user(user)
         with self.assertRaises(AccessError):
-            self._wizard(unit, fen, user=user).action_release()
+            fen.action_emitir()
+        with self.assertRaises(AccessError):
+            fen.write({"estado": "emitida"})
+        model = self.env["mc.rov.ficha.equipo.nuevo"].with_user(user)
+        with self.assertRaises(AccessError):
+            model.with_context(default_estado="emitida").create({"lot_id": unit[1].id})
+        self.assertEqual(fen.estado, "borrador")
+        self.assertFalse(self._events("released", unit))
 
-    def test_other_unit_fen_is_rejected(self):
+    def test_other_pair_of_same_unit_is_rejected(self):
         unit = self._accepted()
-        other = self._accepted()
+        other_rnd = self._revision(lot_id=unit[1].id, tipo="rendimiento")
+        self._complete(other_rnd)
+        other_rnd.action_confirmar()
+        fen = self._fen((unit[0], unit[1], other_rnd, unit[3]))
         with self.assertRaises(UserError):
-            self._wizard(unit, self._fen(other)).action_release()
+            fen.action_emitir()
+        self.assertEqual(fen.estado, "borrador")
 
     def test_reopening_current_protocol_invalidates_current_readiness(self):
         unit = self._accepted()
-        self._wizard(unit, self._fen(unit)).action_release()
+        self._fen(unit).action_emitir()
         unit[2].action_volver_a_borrador()
         events = (
             self.env["mc.rov.production.event"]
@@ -170,7 +179,7 @@ class TestProductionKPIRelease(AcceptanceActivityCommon):
 
     def test_new_approved_attempt_can_release_with_its_own_fen(self):
         unit = self._accepted()
-        self._wizard(unit, self._fen(unit)).action_release()
+        self._fen(unit).action_emitir()
         rnd = self._revision(lot_id=unit[1].id, tipo="rendimiento")
         trn = self._revision(lot_id=unit[1].id, tipo="terreno")
         self._complete(rnd | trn)
@@ -183,7 +192,7 @@ class TestProductionKPIRelease(AcceptanceActivityCommon):
         (rnd | trn).action_confirmar()
         renewed = unit[0], unit[1], rnd, trn
         try:
-            self._wizard(renewed, self._fen(renewed)).action_release()
+            self._fen(renewed).action_emitir()
         except UserError as error:
             self.fail(f"La liberación debe usar el protocolo vigente: {error}")
         self.assertEqual(len(self._events("released", unit)), 1)
@@ -192,7 +201,7 @@ class TestProductionKPIRelease(AcceptanceActivityCommon):
         service = self._kpi_service()
         customer = self.env["res.partner"].create({"name": "QA cohorte cliente"})
         unit = self._accepted(customer)
-        self._wizard(unit, self._fen(unit)).action_release()
+        self._fen(unit).action_emitir()
         unit[2].action_volver_a_borrador()
         balances = service.get_summary(revision="all", customer_id=customer.id)["balances"]
         self.assertEqual(balances["released_in_workshop"], 0)
@@ -215,7 +224,7 @@ class TestProductionKPIRelease(AcceptanceActivityCommon):
         service = self._kpi_service()
         unit = self._accepted()
         fen = self._fen(unit)
-        self._wizard(unit, fen).action_release()
+        fen.action_emitir()
         self.env["ir.rule"].create(
             {
                 "name": "QA FEN restringida KPI",
@@ -229,11 +238,11 @@ class TestProductionKPIRelease(AcceptanceActivityCommon):
     def test_reconfirming_reopened_protocol_cannot_reuse_issued_fen(self):
         unit = self._accepted()
         fen = self._fen(unit)
-        self._wizard(unit, fen).action_release()
+        fen.action_emitir()
         unit[2].action_volver_a_borrador()
         unit[2].action_confirmar()
         with self.assertRaises(UserError):
-            self._wizard(unit, fen).action_release()
+            self._fen(unit).action_emitir()
 
     def test_reconfirming_historical_attempt_does_not_backfill_acceptance(self):
         # Simula un intento nativo aprobado antes de instalar esta captura,

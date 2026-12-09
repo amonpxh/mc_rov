@@ -120,6 +120,23 @@ class TestDetentionPresentation(AcceptanceActivityCommon):
         with self.assertRaises(UserError):
             wizard.action_apply()
 
+    def test_resume_selects_only_an_unambiguous_interval(self):
+        model = self._feature()
+        service = self._service()
+        order = self._order()
+        identity = self._start(service, order)
+        action = order.with_user(service.env.user).action_open_detention_finish()
+        wizard = model.with_user(service.env.user).browse(action["res_id"])
+        self.assertEqual(wizard.option_id, wizard.option_ids)
+        self.assertEqual(wizard.option_id.interval_key, str(identity))
+        self.assertFalse(self._history(service, order)[0]["ended_at"])
+
+        self._start(service, order, cause="documentation")
+        action = order.with_user(service.env.user).action_open_detention_finish()
+        wizard = model.with_user(service.env.user).browse(action["res_id"])
+        self.assertEqual(len(wizard.option_ids), 2)
+        self.assertFalse(wizard.option_id)
+
     def test_forged_default_context_cannot_finish_another_source(self):
         model = self._feature()
         service = self._service()

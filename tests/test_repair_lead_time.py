@@ -83,6 +83,32 @@ class TestRepairLeadTime(TransactionCase):
         result = service.get_summary()
         self.assertEqual((result["samples"], result["median_days"]), (1, 0))
 
+    def test_custody_dialogs_open_original_transfers(self):
+        repair, receipt, outgoing, _attachment = self._case()
+        repair.tipo_intervencion_ids = self.env.ref("mc_rov.tipo_reparacion_correctiva")
+        repair.action_repair_done()
+        self.assertEqual(repair.state, "done")
+        repair.picking_id = receipt
+        receipt_action = repair.action_mc_open_custody_receipt()
+        self.assertEqual(
+            (receipt_action["res_model"], receipt_action["res_id"], receipt_action["target"]),
+            ("stock.picking", receipt.id, "new"),
+        )
+        self.assertFalse(repair.mc_custody_outgoing_id)
+        repair.mc_custody_linked_outgoing_id = outgoing
+        native = (
+            self.env["mc.rov.customer.dispatch"].sudo().search([("picking_id", "=", outgoing.id)])
+        )
+        self.assertTrue(native.native_custody)
+        self.assertEqual(native.effective_at, outgoing.date_done)
+        self.assertFalse(native.attachment_id)
+        repair.invalidate_recordset(["mc_custody_outgoing_id"])
+        outgoing_action = repair.action_mc_open_custody_outgoing()
+        self.assertEqual(
+            (outgoing_action["res_model"], outgoing_action["res_id"], outgoing_action["target"]),
+            ("stock.picking", outgoing.id, "new"),
+        )
+
     def test_delayed_validation_uses_earlier_arrival_and_preserves_actor(self):
         repair, receipt, _outgoing, _attachment = self._case()
         actual = receipt.date_done - timedelta(days=3)

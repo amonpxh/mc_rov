@@ -1,5 +1,49 @@
 # Aceptación con usuarios de Odoo
 
+## Próximo ensayo del rediseño
+
+Usar una sola base aislada con datos ficticios y las cuentas `mcqa.v4.taller`
+y `mcqa.v4.supervisor`. El ensayo usa el paquete v4 de las 95 pruebas nativas,
+identificado por SHA-256 `1ec3458bf6f3d1960e516d41ed0f3a0647c014ec5584fcbc5ab252dd0a01d717`.
+La sesión del túnel local usa el puerto 8072 y el servidor elige un puerto
+interno libre para la copia. El recibo `REDESIGN_UAT_SEED`
+identifica los documentos y `REDESIGN_UAT_READY` confirma que el entorno está
+disponible. Los resultados de los casos anteriores corresponden a otro candidato.
+
+Para el candidato posterior al v4, «Finalizar reparación» abre la
+comprobación final si falta o está pendiente. Taller completa la revisión,
+la confirma y vuelve a pulsar «Finalizar reparación». Anotar si hizo falta
+orientación para volver a la orden o distinguir un reensayo de un diagnóstico.
+
+### Orden del ensayo en la copia del puerto 8073
+
+| Paso | Caso | Estado |
+| --- | --- | --- |
+| 1 | Recepción, cierre nativo, ficha PDF y retiro de WH/RO/00003. Comparar el tablero de Compromisos antes y después. | Verificado en el navegador con el rol Taller. Fecha de cierre y F3 iguales en ambas consultas. |
+| 2 | Cronómetro de WH/RO/00004. Comprobar inicio, pausa, reanudación y término. Comparar el contador con los tramos guardados y el total de HH. | Controles verificados. Tramos de 33 y 20 s, pausa excluida de 8 s. El contador reutiliza las HH redondeadas. Pendiente corregir y repetir la comparación. |
+| 3 | Detención por bloqueo en WH/RO/00004. Registrar el motivo, reanudar y comprobar que la espera quedó fuera de las HH. | Pendiente. |
+| 4 | Ajuste de HH en WH/RO/00005. Taller solicita el ajuste y verifica el bloqueo de cierre. Supervisor revisa y se comprueba el total aprobado. | Pendiente. |
+| 5 | Casos restantes de Reparación. Probar la relación de retorno, el registro de un hallazgo y su reflejo en el tablero. | Pendiente. |
+| 6 | Fabricación y Calidad. Probar recepción parcial sin Compras, aceptación, reensayo y liberación con ficha. | Pendiente. |
+
+Retomar por el primer paso pendiente. Registrar resultado y evidencia antes
+de avanzar al siguiente caso.
+
+| Caso | Taller | Supervisor | Evidencia esperada |
+| --- | --- | --- | --- |
+| Recepción, reparación y retiro | Abre la recepción desde Reparación, valida la serie, registra el trabajo, confirma la revisión final y finaliza. El cliente retira más tarde. | Consulta la promesa y la fecha efectiva de cierre. | Tres hechos distintos, con una sola validación de cada transferencia. El retiro posterior no cambia el cumplimiento de F3. |
+| Cronómetro y bloqueo | Inicia una tarea, registra una pausa normal y después una detención real. Retoma la tarea y termina el último tramo. | Consulta la causa activa y el historial cuando se cierra. | El cronómetro visible identifica la tarea. Solo las pausas con bloqueo generan detenciones. La espera no se suma a las HH. |
+| Ajuste de HH | Corrige `1 h 40 min` a `1 h 15 min` con motivo e intenta cerrar. | Revisa la tarea y aprueba el ajuste o lo corrige con motivo. | Mientras falta la decisión, la orden indica qué tarea impide cerrar. El total usa el valor aprobado una vez y conserva el original. |
+| Retorno | Relaciona una visita nueva con la reparación anterior de la misma serie y explica el vínculo. | Consulta las visitas enlazadas si necesita verificar. | Una sola acción de Taller, autor y motivo visibles, sin dictamen pendiente por defecto. |
+| Aceptación y liberación | Registra los resultados habituales de rendimiento y terreno. Prueba un fallo y después un ensayo aprobado. | Emite la ficha y libera desde una sola acción. | Se conserva el primer fallo y solo se libera con aceptación vigente y PDF emitido. El equipo puede seguir pendiente de retiro. |
+| Hallazgo | Añade una observación en la revisión y confirma. Corrige después un dato de la observación con motivo. | Consulta la evidencia y el tablero. | El Pareto usa el hallazgo registrado. Se conserva la versión original y Severidad funciona igual que antes. |
+| Recepción parcial sin Compras | Desde Inventario valida una unidad de la referencia externa `V4-EXT-01` y conserva una pendiente. Desde Fabricación reserva la unidad recibida. | Comprueba la referencia, el saldo y el vínculo con la orden de fabricación. | La fabricación puede comenzar con el insumo disponible y la recepción pendiente sigue identificable. Registrar si el equipo pudo conciliarlo sin Compras. |
+
+Anotar por caso si se completó sin ayuda, qué control costó encontrar y qué
+impidió terminar. Registrar la orden o serie ficticia y la evidencia observada.
+
+## Ensayo anterior del candidato con retrabajo
+
 El equipo hace su trabajo habitual en una copia aislada con registros
 ficticios y cuentas propias de cada rol. La copia debe tener la versión
 candidata identificada. Cada persona empieza desde su aplicación o el Centro

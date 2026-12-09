@@ -24,6 +24,7 @@ class CustomerDispatchWizard(models.TransientModel):
     effective_date = fields.Date(string="Día de salida")
     effective_at = fields.Datetime(string="Fecha y hora de salida")
     attachment_id = fields.Many2one("ir.attachment", string="Constancia")
+    native_custody = fields.Boolean(compute="_compute_native_custody")
     repair_candidate_ids = fields.Many2many("repair.order", compute="_compute_repair_candidates")
     repair_ids = fields.Many2many(
         "repair.order",
@@ -31,6 +32,15 @@ class CustomerDispatchWizard(models.TransientModel):
         string="Visitas de reparación",
     )
     reason = fields.Text(string="Motivo")
+
+    @api.depends("expected_event_id", "picking_id")
+    def _compute_native_custody(self):
+        ledger = self.env["mc.rov.customer.dispatch"].sudo()
+        for wizard in self:
+            event = ledger.browse(wizard.expected_event_id).exists()
+            wizard.native_custody = bool(
+                event and event.picking_id.id == wizard.picking_id.id and event.native_custody
+            )
 
     @api.depends("picking_id", "kind")
     @api.depends_context("uid", "company")

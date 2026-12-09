@@ -37,12 +37,7 @@
         <field name="inherit_id" ref="mc_rov.view_repair_order_form_mc_rov"/>
         <field name="arch" type="xml">
             <xpath expr="//field[@name='linea_falla_cierre_ids']/list/field[@name='analisis_causa']" position="after">
-                <field name="mc_rework_state"/>
-                <button name="action_mc_propose_rework" type="object" string="Clasificar"
-                        groups="stock.group_stock_user" invisible="mc_rework_state == 'rework' or parent.state == 'cancel'"/>
-                <button name="action_mc_confirm_rework" type="object" string="Revisar retrabajo"
-                        groups="mc_rov.group_repair_rework_supervisor"
-                        invisible="mc_rework_state != 'proposal' or parent.state == 'cancel'"/>
+                <field name="horas" string="HH" readonly="1"/>
             </xpath>
         </field>
     </record>

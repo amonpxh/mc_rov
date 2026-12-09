@@ -17,7 +17,7 @@ const SECTIONS = [
     { key: "detentions", label: "Detenciones" }, { key: "commitments", label: "Compromisos" },
     { key: "repair_lead_time", label: "Plazo de reparación" },
     { key: "repair_returns", label: "Retornos" },
-    { key: "repair_rework", label: "Retrabajo" },
+    { key: "repair_rework", label: "Ajustes de horas" },
 ];
 const PROCESSES = {
     all: "Todos los procesos", repair: "Reparación", manufacturing: "Fabricación",
@@ -119,6 +119,13 @@ export class KPIDashboard extends Component {
     get productionMode() { return ["production", "findings"].includes(this.state.section); }
     get commitmentMetrics() { return this.state.report?.commitments?.metrics || null; }
     get repairRework() { return this.state.report?.repair_rework?.metrics || null; }
+    get approvedAdjustmentDuration() {
+        const seconds = this.repairRework.approved_adjustment_seconds;
+        const minutes = Math.floor(seconds / 60);
+        return [Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)} h` : "",
+            minutes % 60 ? `${minutes % 60} min` : "",
+            seconds % 60 ? `${seconds % 60} s` : ""].filter(Boolean).join(" ") || "0 min";
+    }
     get repairReturns() { return this.state.report?.repair_returns?.metrics || null; }
     get repairLeadTime() { return this.state.report?.repair_lead_time?.metrics || null; }
     get commitmentPeriods() {

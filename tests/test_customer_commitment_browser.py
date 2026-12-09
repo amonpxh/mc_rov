@@ -6,6 +6,7 @@ from odoo import Command, fields
 from odoo.tests import HttpCase, tagged
 from odoo.tests.common import new_test_user
 
+from ..models.production_kpi_event import append_event
 from ..models.production_kpi_metrics import local_day
 
 
@@ -163,30 +164,43 @@ class TestCustomerCommitmentBrowser(HttpCase):
         )
         now = fields.Datetime.now()
         visit = repair.with_user(supervisor)
-        promise_wizard(visit, now).action_apply()
-        promise_wizard(
-            visit,
-            now,
-            operation="reprogram",
-            promised_date=local_day(now) + timedelta(days=1),
-            agreed_at=now - timedelta(days=1),
-            reason="Ventana acordada QA F3",
-        ).action_apply()
+        visit.mc_ready_promise_date = local_day(now)
+        visit.write(
+            {
+                "mc_ready_promise_date": local_day(now) + timedelta(days=1),
+                "mc_commitment_change_reason": "Ventana acordada QA F3",
+            }
+        )
+        promise = env["mc.rov.customer.commitment"].sudo().search([("repair_id", "=", visit.id)])
+        self.assertEqual(promise.promised_date, local_day(now))
+        self.assertEqual(promise.change_ids.reason, "Ventana acordada QA F3")
         service = env["mc.rov.customer.commitment.kpi"].with_user(supervisor)
-        self.assertEqual(service.get_summary()["due"]["unknown"], 1)
+        self.assertEqual(service.get_summary()["completed"]["denominator"], 0)
         dispatch_wizard(picking.with_user(supervisor), visit, attachment, now).action_apply()
-        self.assertEqual(service.get_summary()["completed"]["on_time"], 1)
+        self.assertEqual(service.get_summary()["completed"]["denominator"], 0)
+        append_event(
+            visit,
+            visit.lot_id,
+            "repair_done",
+            f"repair:{visit.id}",
+            {"ready_for_delivery": True},
+            at=now,
+            repair_id=visit.id,
+        )
         self._visit(
             f"/odoo/repair.order/{repair.id}",
             workshop.login,
             """
-            const history = await until(() => visible('button[name="action_mc_customer_commitments"]'));
-            if (visible('button[name="action_mc_customer_commitment"]')) throw Error('Taller puede registrar');
-            history.click();
-            await until(() => document.querySelector('.modal')?.textContent.includes('Ventana acordada QA F3'));
-            if (!document.querySelector('.modal').textContent.includes('Acuerdo original QA F3')) {
-                throw Error('Falta la promesa original en historial');
-            }
+            const date = await until(() => visible('[name="mc_ready_promise_date"]'));
+            if (date.querySelector('input')) throw Error('Taller puede editar la fecha');
+            if (visible('button[name="action_mc_customer_commitments"]')) throw Error('Quedó un segundo acceso');
+            """,
+        )
+        self._visit(
+            f"/odoo/repair.order/{repair.id}",
+            supervisor.login,
+            """
+            await until(() => visible('[name="mc_ready_promise_date"] input'));
             """,
         )
         self._visit(

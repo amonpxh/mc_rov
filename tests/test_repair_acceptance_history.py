@@ -203,6 +203,8 @@ class TestRepairAcceptanceHistory(RevisionCommon):
 
 
 @tagged("post_install", "-at_install", "repair_acceptance_history")
+# Se conservan los nombres de los casos nativos usados para verificar descubrimiento exacto.
+# pylint: disable-next=too-many-public-methods
 class TestRepairAcceptanceBoundaries(RevisionCommon):
     """Exercise source authorization and atomic evidence using transactional QA users."""
 
@@ -344,12 +346,26 @@ class TestRepairAcceptanceBoundaries(RevisionCommon):
         with self.assertRaises(UserError):
             self._history(revision).copy({"ordinal": 2})
 
-    def test_confirmation_without_explicit_start_is_rejected(self):
+    def test_confirmation_starts_formal_attempt_automatically(self):
         revision = self._final()
-        with self.assertRaises(UserError):
-            revision.action_confirmar()
+        revision.write({"mc_correction_required": "unknown", "mc_retest_required": "unknown"})
+        revision.action_confirmar()
+        attempt = self._history(revision)
+        self.assertEqual(revision.estado, "confirmado")
+        self.assertEqual(attempt.state, "confirmed")
+        self.assertEqual(attempt.ordinal, 1)
+        self.assertEqual(attempt.correction_snapshot, "no")
+        self.assertEqual(attempt.retest_snapshot, "no")
+
+    def test_incomplete_observed_failure_is_recorded_once_from_confirmation(self):
+        revision = self._final(False)
+        revision.chequeo_ids[0].resultado = "no_ok"
+        revision.action_confirmar()
+        revision.action_confirmar()
+        attempt = self._history(revision)
         self.assertEqual(revision.estado, "borrador")
-        self.assertFalse(self._history(revision))
+        self.assertEqual(attempt.verdict_snapshot, "rechazado")
+        self.assertEqual(attempt.ordinal, 1)
 
     def test_failed_native_confirmation_keeps_pending_history(self):
         revision = self._final(False)

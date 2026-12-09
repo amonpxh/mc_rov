@@ -36,3 +36,15 @@ class TestRepairReworkMetrics(TestCase):
         self.assertEqual(result["visits_with_rework"], 0)
         self.assertIsNone(result["visit_percent"])
         self.assertIsNone(result["hours_percent"])
+
+    def test_approved_clock_adjustment_is_not_pending_classification(self):
+        visits = {
+            1: [("adjusted", 1.25, False)],
+            2: [("rework", 2, "diseno")],
+        }
+        result = summarize_rework(visits, approved_seconds=[4500])
+        self.assertEqual(result["approved_adjustments"], 1)
+        self.assertEqual(result["approved_adjustment_seconds"], 4500)
+        self.assertEqual(result["pending_lines"], 0)
+        self.assertEqual(result["complete_visits"], 1)
+        self.assertEqual(result["rework_hours"], 2)

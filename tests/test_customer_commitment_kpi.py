@@ -10,6 +10,7 @@ from odoo.tests.common import new_test_user
 
 from .test_mc_rov_revision import RevisionCommon
 from .test_inventory_activity_events import InventoryEventCommon
+from ..models.production_kpi_event import append_event
 from ..models.production_kpi_metrics import local_day
 from ..models.stock_lot import ROV_CATEG_PARAM
 
@@ -51,7 +52,7 @@ class TestCustomerCommitmentKPI(RevisionCommon):
 
 @tagged("post_install", "-at_install", "customer_commitment")
 class TestCustomerCommitmentRepairDispatch(InventoryEventCommon):
-    """Una reparación sin venta se acredita por la visita y la serie entregada."""
+    """El retiro de una reparación no acredita su disponibilidad F3."""
 
     @staticmethod
     def _promise_for(repair, supervisor):
@@ -74,7 +75,7 @@ class TestCustomerCommitmentRepairDispatch(InventoryEventCommon):
         wizard.action_apply()
         return due
 
-    def test_native_outgoing_needs_a_linked_physical_evidence(self):
+    def test_repair_readiness_uses_technical_close_independent_of_pickup(self):
         self.env["ir.config_parameter"].set_param(ROV_CATEG_PARAM, self.product.categ_id.id)
         self.product.tracking = "serial"
         lot = self.env["stock.lot"].create(
@@ -115,7 +116,7 @@ class TestCustomerCommitmentRepairDispatch(InventoryEventCommon):
         with patch.object(
             fields.Datetime, "now", return_value=datetime.now(timezone.utc).replace(tzinfo=None)
         ):
-            self.assertEqual(service.get_summary(**span)["due"]["unknown"], 1)
+            self.assertEqual(service.get_summary(**span)["completed"]["denominator"], 0)
         attachment = self.env["ir.attachment"].create(
             {
                 "name": "Constancia QA",
@@ -140,7 +141,22 @@ class TestCustomerCommitmentRepairDispatch(InventoryEventCommon):
         with patch.object(
             fields.Datetime, "now", return_value=datetime.now(timezone.utc).replace(tzinfo=None)
         ):
+            self.assertEqual(service.get_summary(**span)["completed"]["denominator"], 0)
+        # Se sella el evento autorizado para probar el adaptador sin simular un retiro.
+        append_event(
+            repair,
+            lot,
+            "repair_done",
+            f"repair:{repair.id}",
+            {"ready_for_delivery": True},
+            at=fields.Datetime.now(),
+            repair_id=repair.id,
+        )
+        with patch.object(
+            fields.Datetime, "now", return_value=datetime.now(timezone.utc).replace(tzinfo=None)
+        ):
             result = service.get_summary(**span)
         self.assertEqual(result["due"]["on_time"], 1)
         self.assertEqual(result["completed"]["on_time"], 1)
         self.assertEqual(result["rows"][0]["origin"], repair.display_name)
+        self.assertEqual(result["rows"][0]["completion_kind"], "ready")

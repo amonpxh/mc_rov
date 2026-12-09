@@ -56,10 +56,9 @@ class CustomerDispatch(models.Model):
         string="Visitas de reparación",
         check_company=True,
     )
-    attachment_id = fields.Many2one(
-        "ir.attachment", string="Constancia", required=True, ondelete="restrict"
-    )
-    attachment_fingerprint = fields.Char(string="Huella de la constancia", required=True)
+    attachment_id = fields.Many2one("ir.attachment", string="Constancia", ondelete="restrict")
+    attachment_fingerprint = fields.Char(string="Huella de la constancia")
+    native_custody = fields.Boolean(string="Respaldada por el retiro validado")
     kind = fields.Selection(DISPATCH_KINDS, string="Acción", required=True)
     mode = fields.Selection(DISPATCH_MODES, string="Modalidad", required=True)
     effective_date = fields.Date(string="Día de salida")
@@ -69,6 +68,10 @@ class CustomerDispatch(models.Model):
     _effective_precision = models.Constraint(
         "CHECK ((effective_date IS NULL) <> (effective_at IS NULL))",
         "La salida debe tener un día o una fecha y hora, según la precisión de la constancia.",
+    )
+    _evidence_required = models.Constraint(
+        "CHECK (native_custody IS TRUE OR (attachment_id IS NOT NULL AND attachment_fingerprint IS NOT NULL))",
+        "La salida requiere una validación de custodia o una constancia adjunta.",
     )
 
     @api.model_create_multi
@@ -114,7 +117,12 @@ class CustomerDispatch(models.Model):
         return attachment.browse()
 
     def _evidence_matches(self, picking):
-        return bool(self._matching_attachment(picking))
+        if self.attachment_id:
+            return bool(self._matching_attachment(picking))
+        if self.native_custody and self.picking_id.id == picking.id and picking.date_done:
+            visits = self.repair_ids.with_env(picking.env)
+            return bool(visits and visits == picking._native_custody_repairs())
+        return False
 
     @api.model
     def _attachment_belongs_to(self, attachment, picking):
@@ -126,12 +134,13 @@ class CustomerDispatch(models.Model):
             and (not attachment.res_field or attachment.res_field == "signature")
         )
 
-    def _wizard_evidence(self, wizard, picking):
+    def _wizard_evidence(self, wizard, picking, latest):
         attachment = wizard.attachment_id.exists()
         fingerprint = self._attachment_belongs_to(
             attachment, picking
         ) and self._attachment_fingerprint(attachment)
-        if not fingerprint:
+        native = not attachment and latest.native_custody and latest._evidence_matches(picking)
+        if not fingerprint and not native:
             raise ValidationError(_("Seleccione una constancia accesible de esta transferencia."))
         effective_date = wizard.effective_date if wizard.precision == "date" else False
         effective_at = wizard.effective_at if wizard.precision == "datetime" else False
@@ -143,6 +152,10 @@ class CustomerDispatch(models.Model):
         ):
             raise ValidationError(_("La salida efectiva no puede ser futura."))
         repairs = wizard.repair_ids
+        if native and set(repairs.ids) != set(latest.repair_ids.ids):
+            raise ValidationError(
+                _("Una corrección de fecha debe conservar las visitas del retiro.")
+            )
         if repairs:
             repairs.check_access("read")
             domain = [("id", "in", repairs.ids), *picking._dispatch_repair_domain()]
@@ -158,6 +171,7 @@ class CustomerDispatch(models.Model):
             "mode": wizard.mode,
             "effective_date": effective_date,
             "effective_at": effective_at,
+            "native_custody": native,
         }
 
     @api.model
@@ -190,9 +204,10 @@ class CustomerDispatch(models.Model):
                 "mode": latest.mode,
                 "effective_date": latest.effective_date,
                 "effective_at": latest.effective_at,
+                "native_custody": latest.native_custody,
             }
         else:
-            evidence = self._wizard_evidence(wizard, picking)
+            evidence = self._wizard_evidence(wizard, picking, latest)
         return ledger.create(
             {
                 **evidence,
@@ -226,6 +241,60 @@ class StockPickingCustomerDispatch(models.Model):
     """Expone constancias autorizadas en la transferencia nativa del taller."""
 
     _inherit = "stock.picking"
+
+    def _native_custody_repairs(self):
+        self.ensure_one()
+        repairs = self.env["repair.order"]
+        if not self.has_access("read") or not self._customer_dispatch_eligible():
+            return repairs
+        domain = [
+            ("mc_custody_linked_outgoing_id", "=", self.id),
+            ("company_id", "=", self.company_id.id),
+        ]
+        assigned = repairs.sudo().search(domain).with_env(self.env)
+        if not assigned.has_access("read"):
+            return repairs
+        eligible = repairs.search(
+            domain + [("state", "=", "done"), *self._dispatch_repair_domain()]
+        )
+        if len(assigned) != len(eligible) or len(eligible.lot_id) != len(eligible):
+            return repairs
+        return eligible
+
+    def _capture_native_custody_dispatch(self):
+        if not self.env.user.has_group("stock.group_stock_user"):
+            return
+        ledger = (
+            self.env["mc.rov.customer.dispatch"]
+            .sudo()
+            .with_context({}, _mc_dispatch_append=_APPEND_DISPATCH)
+        )
+        for picking in self.filtered(lambda item: item.state == "done" and item.date_done):
+            if not picking.has_access("write") or picking.company_id not in self.env.companies:
+                continue
+            repairs = picking._native_custody_repairs()
+            if not repairs:
+                continue
+            lock_source(picking)
+            if ledger.search_count([("picking_id", "=", picking.id)], limit=1):
+                continue
+            ledger.create(
+                {
+                    "picking_id": picking.id,
+                    "company_id": picking.company_id.id,
+                    "actor_id": self.env.uid,
+                    "repair_ids": [Command.set(repairs.ids)],
+                    "kind": "confirmed",
+                    "mode": "pickup",
+                    "effective_at": picking.date_done,
+                    "native_custody": True,
+                }
+            )
+
+    def _action_done(self, *args, **kwargs):
+        result = super()._action_done(*args, **kwargs)
+        self._capture_native_custody_dispatch()
+        return result
 
     mc_dispatch_visible = fields.Boolean(compute="_compute_customer_dispatch")
     mc_dispatch_can_capture = fields.Boolean(compute="_compute_customer_dispatch")
@@ -396,7 +465,11 @@ class StockPickingCustomerDispatch(models.Model):
                     attachment.id, attachment.name
                 )
                 if attachment
-                else _("Constancia no disponible")
+                else (
+                    _("Validación de Inventario")
+                    if row.native_custody
+                    else _("Constancia no disponible")
+                )
             )
             repairs = row.repair_ids.with_env(self.env).filtered(
                 lambda repair: repair.has_access("read")

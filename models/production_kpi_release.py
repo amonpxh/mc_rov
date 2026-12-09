@@ -3,6 +3,7 @@
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 
+from .new_acceptance_start import _lock_rows
 from .production_kpi_event import append_event, lock_source, unit_design
 
 
@@ -102,44 +103,21 @@ class UnitReleaseProduction(models.Model):
         if self.company_id not in self.env.companies:
             raise AccessError(_("La fabricación no pertenece a una empresa autorizada."))
 
-    def action_open_unit_release(self):
-        self._check_release_supervisor()
-        return {
-            "type": "ir.actions.act_window",
-            "res_model": "mc.rov.unit.release.wizard",
-            "name": _("Validar liberación de unidad"),
-            "view_mode": "form",
-            "target": "new",
-            "context": {"default_production_id": self.id},
-        }
-
-    def _release_rov_unit(self, lot, fen, no_blocking_nc):
-        self._check_release_supervisor()
-        lock_source(self)
-        lot.check_access("read")
-        fen.check_access("read")
+    def _validate_fen_release(self, fen):
+        """Comprueba la aceptación vigente antes de emitir el documento."""
+        lot = fen.lot_id
         if lot not in self.env["mc.rov.acceptance.activity.automation"]._produced_lots(self):
-            raise UserError(_("Seleccione una serie realmente fabricada por esta orden."))
-        if not no_blocking_nc:
-            raise UserError(
-                _("Supervisor debe revisar las no conformidades bloqueantes pendientes.")
-            )
-        if fen.lot_id != lot or fen.estado != "emitida" or not fen.pdf_attachment_id:
-            raise UserError(_("Se requiere la Ficha de Equipo Nuevo emitida de esta unidad."))
-        fen.pdf_attachment_id.check_access("read")
-        for revision in (fen.rnd_id, fen.trn_id):
-            revision.check_access("read")
-            if revision.estado != "confirmado" or revision.resultado not in (
-                "aprobado",
-                "aprobado_con_observaciones",
-            ):
-                raise UserError(_("Las pruebas de la ficha deben seguir confirmadas y aprobadas."))
+            raise UserError(_("La ficha debe corresponder a una serie fabricada por esta orden."))
+        pending = fen._fen_pending_tests()
+        if pending:
+            raise UserError("\n".join(pending))
         accepted = (
             self.env["mc.rov.production.event"]
             .sudo()
             .search(
                 [
                     ("kind", "=", "accepted"),
+                    ("identity", "=", f"group:{self.production_group_id.id}:lot:{lot.id}"),
                     ("lot_id", "=", lot.id),
                     ("company_id", "=", self.company_id.id),
                 ],
@@ -188,16 +166,22 @@ class UnitReleaseProduction(models.Model):
             raise UserError(
                 _("El protocolo fue reabierto. Complete otro intento formal y su nueva ficha.")
             )
+        return attempt, accepted.identity
+
+    def _record_fen_release(self, fen, attempt, identity):
+        """Registra la liberación únicamente tras persistir el PDF definitivo."""
+        if fen.estado != "emitida" or not fen.pdf_attachment_id.raw:
+            raise UserError(_("No se pudo guardar el PDF de la ficha emitida."))
+        lot = fen.lot_id
         append_event(
             self,
             lot,
             "released",
-            accepted.identity,
+            identity,
             {
                 "fen_id": fen.id,
                 "pdf_attachment_id": fen.pdf_attachment_id.id,
                 "attempt_id": attempt.id,
-                "no_blocking_nc_reviewed": True,
                 **self._kpi_customer_snapshot(),
                 **unit_design(self, lot, self.company_id),
             },
@@ -213,7 +197,7 @@ class UnitReleaseProduction(models.Model):
             f"attempt:{attempt.id}:released:fen:{fen.id}",
             {
                 "effect": "released",
-                "unit_identity": accepted.identity,
+                "unit_identity": identity,
                 "attempt_id": attempt.id,
                 "fen_id": fen.id,
                 **self._kpi_customer_snapshot(),
@@ -223,6 +207,75 @@ class UnitReleaseProduction(models.Model):
             production_id=self.id,
         )
         return True
+
+
+class NewUnitReleaseFicha(models.Model):
+    """Emite la ficha y acredita la liberación en la misma transacción."""
+
+    _inherit = "mc.rov.ficha.equipo.nuevo"
+
+    mc_fen_release_tracked = fields.Boolean(
+        compute="_compute_fen_release_tracked", groups="mrp.group_mrp_manager"
+    )
+
+    @api.model
+    def _fen_production_origins(self, lot):
+        lot.check_access("read")
+        events = (
+            self.env["mc.rov.production.event"]
+            .sudo()
+            .search([("kind", "=", "manufactured"), ("lot_id", "=", lot.id)], limit=2)
+        )
+        if events:
+            return self.env["mrp.production"].browse(events.production_id.ids)
+        if not lot.es_un_rov:
+            return self.env["mrp.production"]
+        # Una fabricación anterior al KPI también puede conservar sus movimientos nativos.
+        lines = (
+            self.env["stock.move.line"]
+            .sudo()
+            .search(
+                [
+                    ("lot_id", "=", lot.id),
+                    ("product_id", "=", lot.product_id.id),
+                    ("move_id.state", "=", "done"),
+                    ("move_id.byproduct_id", "=", False),
+                    ("move_id.production_id.state", "=", "done"),
+                    ("quantity", ">", 0),
+                ]
+            )
+        )
+        return self.env["mrp.production"].browse(lines.move_id.production_id.ids)
+
+    @api.depends("lot_id")
+    def _compute_fen_release_tracked(self):
+        for fen in self:
+            fen.mc_fen_release_tracked = bool(
+                fen.lot_id and self._fen_production_origins(fen.lot_id)
+            )
+
+    def action_emitir(self):
+        with self.env.cr.savepoint():
+            self.ensure_one()
+            self._check_fen_supervisor()
+            lock_source(self)
+            production = self._fen_production_origins(self.lot_id)
+            if len(production) > 1:
+                raise UserError(_("La serie tiene más de un origen fabricado acreditado."))
+            if not production:
+                # Fichas fuera del circuito de fabricación acreditan solo el documento.
+                return super().action_emitir()
+            production._check_release_supervisor()
+            lock_source(production)
+            proofs = self.rnd_id | self.trn_id
+            proofs.check_access("read")
+            _lock_rows(self.env, "stock_lot", self.lot_id.ids)
+            _lock_rows(self.env, "mc_rov_revision", proofs.ids)
+            proofs.invalidate_recordset()
+            attempt, identity = production._validate_fen_release(self)
+            result = super().action_emitir()
+            production._record_fen_release(self, attempt, identity)
+            return result
 
 
 class UnitReadinessRevision(models.Model):

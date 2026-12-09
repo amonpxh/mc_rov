@@ -39,6 +39,7 @@ class DetentionInterval(models.Model):
     production_id = fields.Many2one(
         "mrp.production", ondelete="restrict", check_company=True, index=True
     )
+    work_line_id = fields.Many2one("mc.rov.linea.falla", ondelete="restrict", index=True)
     cause = fields.Selection(list(CAUSE_LABELS.items()), required=True, index=True)
     started_at = fields.Datetime(required=True, index=True)
     ended_at = fields.Datetime(index=True)

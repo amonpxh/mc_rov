@@ -4,7 +4,7 @@ from collections import defaultdict
 from math import isfinite
 
 
-def summarize_rework(visits):
+def summarize_rework(visits, *, approved_seconds=()):
     """Usa una sola fila por línea y separa los denominadores con cobertura."""
     result = dict.fromkeys(
         (
@@ -27,16 +27,19 @@ def summarize_rework(visits):
     )
     causes = defaultdict(lambda: {"lines": 0, "hours": 0})
     result["closed_visits"] = len(visits)
+    result["approved_adjustments"] = len(approved_seconds)
+    result["approved_adjustment_seconds"] = sum(approved_seconds)
     for rows in visits.values():
-        states = {state for state, _hours, _origin in rows}
+        classified_rows = [row for row in rows if row[0] != "adjusted"]
+        states = {state for state, _hours, _origin in classified_rows}
         has_rework = "rework" in states
         result["visits_with_rework"] += has_rework
         result["visits_without_lines"] += not rows
         result["pending_visits"] += "pending" in states
-        if rows and "pending" not in states:
+        if states and "pending" not in states:
             result["complete_visits"] += 1
             result["complete_visits_with_rework"] += has_rework
-        for state, hours, origin in rows:
+        for state, hours, origin in classified_rows:
             result[f"{state}_lines"] += 1
             known = isfinite(hours) and hours > 0
             result["missing_hours_lines"] += not known

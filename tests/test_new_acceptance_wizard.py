@@ -187,13 +187,13 @@ class TestNewAcceptanceWizard(AcceptanceActivityCommon):
         self._wizard(unit).unlink()
         self.assertFalse(self._attempts(unit[1]))
 
-    def test_views_expose_entry_and_explicit_source_choice(self):
+    def test_views_keep_source_choice_without_permanent_entry(self):
         self._wizard_model()
         view = self.env.ref("mrp.mrp_production_form_view")
         arch = etree.fromstring(
             self.env["mrp.production"].get_view(view_id=view.id, view_type="form")["arch"].encode()
         )
-        self.assertTrue(arch.xpath("//button[@name='action_open_new_acceptance'][@type='object']"))
+        self.assertFalse(arch.xpath("//button[@name='action_open_new_acceptance']"))
         dialog = self.env.ref("mc_rov.view_mc_rov_new_acceptance_wizard_form")
         form = etree.fromstring(
             self._wizard_model().get_view(view_id=dialog.id, view_type="form")["arch"].encode()

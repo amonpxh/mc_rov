@@ -4,6 +4,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
 from ..models.detention_history import CAUSE_LABELS
+from ..models.production_kpi_event import lock_source
 
 
 class DetentionWizard(models.TransientModel):
@@ -14,6 +15,7 @@ class DetentionWizard(models.TransientModel):
 
     repair_id = fields.Many2one("repair.order", readonly=True)
     production_id = fields.Many2one("mrp.production", readonly=True)
+    work_line_id = fields.Many2one("mc.rov.linea.falla", readonly=True, string="Trabajo")
     company_id = fields.Many2one("res.company", compute="_compute_company")
     decision = fields.Selection([("start", "Inicio"), ("finish", "Reanudación")], required=True)
     cause = fields.Selection(list(CAUSE_LABELS.items()), string="Causa")
@@ -38,14 +40,24 @@ class DetentionWizard(models.TransientModel):
         order = self.repair_id or self.production_id
         service = self.env["mc.rov.detention.service"]
         source = service._source(order._name, order.id, "write")
+        line = self.work_line_id
+        if line and line._mc_work_access() != source:
+            raise AccessError(_("El trabajo no corresponde a la orden de la detención."))
         if self.decision == "start":
-            service.start_detention(
-                source._name,
-                source.id,
+            if line:
+                lock_source(source)
+                if line._mc_active_work_segment().line_id.id != line.id:
+                    raise ValidationError(_("El cronómetro de ese trabajo ya no está en curso."))
+            service._start_detention(
+                source,
                 self.cause,
                 self.responsible_employee_id.id,
                 self.explanation or "",
+                line,
             )
+            if line:
+                line.action_mc_pause_work_clock()
+                line.invalidate_recordset(["mc_clock_blocked"])
         else:
             if self.option_id and self.option_id.wizard_id != self:
                 raise AccessError(_("La detención no pertenece a este asistente."))
@@ -53,9 +65,17 @@ class DetentionWizard(models.TransientModel):
             if not key or not key.isascii() or not key.isdecimal() or len(key) > 20:
                 raise ValidationError(_("Seleccione una detención."))
             identity = int(key)
-            if identity not in service._rows(source).ids:
+            candidates = service._rows(source)
+            row = candidates.filtered(lambda item: item.id == identity)
+            if not row or (
+                line and (row.work_line_id.id != line.id or row.actor_id.id != self.env.uid)
+            ):
                 raise AccessError(_("La detención no pertenece a esta orden."))
             service.finish_detention(identity, self.explanation or "")
+            if line:
+                line.invalidate_recordset(["mc_clock_blocked"])
+                if not any(not item.ended_at for item in candidates):
+                    line.action_mc_start_work_clock()
         return {"type": "ir.actions.act_window_close"}
 
 

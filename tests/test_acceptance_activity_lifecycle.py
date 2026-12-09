@@ -1,6 +1,7 @@
 from datetime import datetime
 from unittest.mock import patch
 
+from odoo.exceptions import UserError
 from odoo.tests import tagged
 from odoo.tests.common import new_test_user
 
@@ -55,9 +56,11 @@ class TestAcceptanceActivityLifecycle(AcceptanceActivityCommon):
         service._select_evidence(lot, **{"rnd" if kind == "rendimiento" else "trn": proof})
         return proof
 
-    def _accepted_pair(self, service, lot):
+    def _accepted_pair(self, service, lot, production=None):
         rnd = self._selected(service, lot)
         trn = self._selected(service, lot, "terreno")
+        if production:
+            self.env["mc.rov.new.acceptance"].start_attempt(production.id, lot.id, rnd.id, trn.id)
         rnd.action_confirmar()
         trn.action_confirmar()
         return rnd, trn
@@ -207,7 +210,7 @@ class TestAcceptanceActivityLifecycle(AcceptanceActivityCommon):
 
     def test_matching_real_pdf_emission_closes_cycle(self):
         service, _policy, lot, cycle = self._visit()
-        rnd, trn = self._accepted_pair(service, lot)
+        rnd, trn = self._accepted_pair(service, lot, cycle.production_id)
         fen = self._fen(lot, rnd, trn)
         fen.action_emitir()
         self.assertTrue(fen.pdf_attachment_id.raw)
@@ -216,10 +219,11 @@ class TestAcceptanceActivityLifecycle(AcceptanceActivityCommon):
 
     def test_emission_of_different_selection_does_not_close_cycle(self):
         service, _policy, lot, cycle = self._visit()
-        _rnd, trn = self._accepted_pair(service, lot)
+        _rnd, trn = self._accepted_pair(service, lot, cycle.production_id)
         other = self._proof(lot)
         other.action_confirmar()
-        self._fen(lot, other, trn).action_emitir()
+        with self.assertRaises(UserError):
+            self._fen(lot, other, trn).action_emitir()
         self.assertTrue(self._pending(cycle, "fen"))
         self.assertEqual(cycle.state, "open")
 
@@ -337,7 +341,7 @@ class TestAcceptanceActivityLifecycle(AcceptanceActivityCommon):
 
     def test_emitted_pdf_and_closed_cycle_survive_later_correction(self):
         service, _policy, lot, cycle = self._visit()
-        rnd, trn = self._accepted_pair(service, lot)
+        rnd, trn = self._accepted_pair(service, lot, cycle.production_id)
         fen = self._fen(lot, rnd, trn)
         fen.action_emitir()
         original = fen.pdf_attachment_id.raw

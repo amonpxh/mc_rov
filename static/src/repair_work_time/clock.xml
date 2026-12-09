@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<templates xml:space="preserve">
+    <t t-name="mc_rov.RepairWorkClock">
+        <span t-if="startedAt" class="text-success fw-semibold">En curso · <t t-esc="elapsed"/></span>
+        <span t-elif="props.record.data.mc_clock_blocked" class="text-warning">Detenido por bloqueo · <t t-esc="elapsed"/></span>
+        <span t-elif="props.record.data.mc_clock_pending" class="text-warning">Ajuste pendiente · <t t-esc="elapsed"/></span>
+        <span t-elif="props.record.data.mc_clock_finished" class="text-muted">Mi trabajo terminado · <t t-esc="elapsed"/></span>
+        <span t-elif="props.record.data.mc_clock_used" class="text-muted">En pausa · <t t-esc="elapsed"/></span>
+        <span t-else="" class="text-muted">Sin iniciar</span>
+    </t>
+    <t t-name="mc_rov.RepairOrderClock">
+        <section t-ref="clock" class="mc_repair_clock rounded shadow-sm p-3"
+                 t-att-class="{ mc_repair_clock_running: task?.running, mc_repair_clock_blocked: task?.blocked }">
+            <div class="mc_repair_clock_header">
+                <strong class="mc_repair_clock_title lh-sm">Cronómetro de reparación</strong>
+                <div t-if="task?.can_operate" class="mc_repair_clock_primary">
+                    <button t-if="task.running" type="button" class="btn btn-primary"
+                            t-att-disabled="selection.busy"
+                            t-on-click="() => this.run('action_mc_pause_work_clock')">
+                        Pausar <i class="fa fa-pause" aria-hidden="true"/>
+                    </button>
+                    <button t-elif="task.blocked" type="button" class="btn btn-primary"
+                            t-att-disabled="selection.busy"
+                            t-on-click="() => this.run('action_mc_resume_work_detention')">
+                        Reanudar trabajo <i class="fa fa-play" aria-hidden="true"/>
+                    </button>
+                    <button t-else="" type="button" class="btn btn-primary"
+                            t-att-disabled="selection.busy"
+                            t-on-click="() => this.run('action_mc_start_work_clock')">
+                        <t t-if="task.finished">Continuar trabajo</t>
+                        <t t-elif="task.used">Reanudar</t>
+                        <t t-else="">Comenzar</t>
+                        <i class="fa fa-play" aria-hidden="true"/>
+                    </button>
+                </div>
+                <span t-if="task" class="mc_repair_clock_task text-break" t-esc="task.name"/>
+                <div t-if="task or props.record.data.state === 'under_repair'" class="mc_repair_clock_secondary">
+                    <Dropdown t-if="task" items="workChoices" position="'bottom-end'"
+                              disabled="task.running or selection.busy">
+                        <button type="button" class="btn btn-secondary o-dropdown--no-caret"
+                                t-att-disabled="task.running or selection.busy">
+                            Cambiar trabajo <i class="fa fa-chevron-down" aria-hidden="true"/>
+                        </button>
+                    </Dropdown>
+                    <button t-else="" type="button" class="btn btn-secondary" t-on-click="openWorkTab">
+                        Agregar trabajo <i class="fa fa-plus" aria-hidden="true"/>
+                    </button>
+                </div>
+            </div>
+            <div class="d-flex flex-wrap align-items-end gap-3 mt-2">
+                <t t-if="task">
+                    <div>
+                        <div class="small">Mi tiempo</div>
+                        <strong class="font-monospace fs-3 lh-1" t-esc="personalTime"/>
+                    </div>
+                    <div>
+                        <div class="small">Tiempo de la tarea</div>
+                        <strong class="font-monospace" t-esc="taskTime"/>
+                    </div>
+                </t>
+                <div>
+                    <div class="small">Total de la orden</div>
+                    <strong class="font-monospace" t-esc="totalTime"/>
+                </div>
+            </div>
+            <div t-if="task" class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                <span class="small fw-semibold me-auto">
+                    <t t-if="task.running"><span class="text-success">En curso</span></t>
+                    <t t-elif="task.blocked"><span class="text-warning-emphasis">Detenido por bloqueo</span></t>
+                    <t t-elif="task.pending">Ajuste pendiente</t>
+                    <t t-elif="task.finished">Mi trabajo terminado</t>
+                    <t t-elif="task.used">En pausa</t>
+                    <t t-else="">Sin iniciar</t>
+                </span>
+                <t t-if="task.running and task.can_operate">
+                    <button type="button" class="btn btn-secondary d-inline-flex align-items-center gap-2"
+                            t-att-disabled="selection.busy"
+                            t-on-click="() => this.run('action_mc_finish_work_clock')">
+                        Terminar trabajo <i class="fa fa-stop" aria-hidden="true"/>
+                    </button>
+                    <button type="button" class="btn btn-link d-inline-flex align-items-center gap-2"
+                            t-att-disabled="selection.busy"
+                            t-on-click="() => this.run('action_mc_open_work_detention')">
+                        Detener por bloqueo <i class="fa fa-lock" aria-hidden="true"/>
+                    </button>
+                </t>
+            </div>
+        </section>
+    </t>
+</templates>

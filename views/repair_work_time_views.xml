@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_repair_work_time_wizard" model="ir.ui.view">
+        <field name="name">mc.rov.repair.work.time.wizard.form</field>
+        <field name="model">mc.rov.repair.work.time.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Ajuste de horas">
+                <group>
+                    <field name="line_id" options="{'no_open': True}"/>
+                    <field name="review" invisible="1"/>
+                    <field name="item_options" invisible="1"/>
+                    <field name="item" widget="mc_repair_work_segment"/>
+                    <field name="proposal" invisible="not review"/>
+                    <field name="started_at"/>
+                    <field name="ended_at"/>
+                    <field name="reason" required="not review"/>
+                </group>
+                <footer>
+                    <button name="action_apply" type="object" class="btn-primary"
+                            string="Enviar a revisión" invisible="review"/>
+                    <button name="action_apply" type="object" class="btn-primary"
+                            string="Aprobar horas" invisible="not review"/>
+                    <button special="cancel" string="Volver" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="view_repair_order_work_time" model="ir.ui.view">
+        <field name="name">repair.order.work.time</field>
+        <field name="model">repair.order</field>
+        <field name="inherit_id" ref="mc_rov.view_repair_order_form_mc_rov"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/div[hasclass('oe_title')][h1/field[@name='name']]" position="before">
+                <div name="mc_repair_heading" class="mc_repair_heading"/>
+            </xpath>
+            <xpath expr="//div[@name='mc_repair_heading']" position="inside">
+                <xpath expr="//sheet/div[hasclass('oe_title')][h1/field[@name='name']]" position="move"/>
+                <div class="mc_repair_clock_slot" groups="stock.group_stock_user"
+                     invisible="state not in ('under_repair', 'done')">
+                    <field name="mc_work_clock_summary" widget="mc_repair_order_clock" readonly="1"
+                           class="w-100"/>
+                </div>
+            </xpath>
+            <xpath expr="//div[@name='mc_repair_heading']" position="after">
+                <field name="mc_active_work_elsewhere" invisible="1"/>
+                <div class="alert alert-warning" invisible="not mc_active_work_elsewhere">
+                    Sigue corriendo <field name="mc_active_work_elsewhere" nolabel="1" class="oe_inline"/>.
+                    <button name="action_mc_pause_other_work" type="object" string="Pausar ese trabajo"
+                            class="btn-link" groups="stock.group_stock_user"/>
+                </div>
+            </xpath>
+            <xpath expr="//page[@name='trabajos_realizados']/field[@name='linea_falla_ids']" position="before">
+                <group>
+                    <field name="mc_total_horas" readonly="1"/>
+                </group>
+            </xpath>
+            <xpath expr="//page[@name='trabajos_realizados']/field[@name='linea_falla_ids']/list/field[@name='horas']" position="before">
+                <field name="mc_clock_used" column_invisible="1"/>
+                <field name="mc_clock_pending" column_invisible="1"/>
+                <field name="mc_clock_blocked" column_invisible="1"/>
+                <field name="mc_clock_finished" column_invisible="1"/>
+                <field name="mc_clock_metrics" column_invisible="1"/>
+                <field name="mc_clock_start" string="Mi cronómetro" widget="mc_repair_work_clock"/>
+                <button name="action_mc_adjust_work_time" type="object" string="Corregir HH"
+                        groups="stock.group_stock_user" invisible="mc_clock_start or parent.state != 'under_repair'"/>
+                <button name="action_mc_review_work_time" type="object" string="Revisar ajuste"
+                        groups="mc_rov.group_repair_rework_supervisor" invisible="not mc_clock_pending or parent.state != 'under_repair'"/>
+            </xpath>
+            <xpath expr="//page[@name='trabajos_realizados']/field[@name='linea_falla_ids']/list/field[@name='horas']" position="attributes">
+                <attribute name="readonly">mc_clock_used or parent.state == 'under_repair'</attribute>
+            </xpath>
+            <xpath expr="//page[@name='resultado']/field[@name='linea_falla_cierre_ids']/list/field[@name='analisis_causa']" position="after">
+                <field name="mc_clock_pending" column_invisible="1"/>
+                <button name="action_mc_review_work_time" type="object" string="Revisar ajuste de HH"
+                        groups="mc_rov.group_repair_rework_supervisor" invisible="not mc_clock_pending or parent.state != 'under_repair'"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

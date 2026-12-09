@@ -6,6 +6,7 @@ from odoo.exceptions import AccessError, ValidationError
 from .mc_rov_componente import ORIGENES
 from .production_kpi_metrics import local_day, period_bounds
 from .repair_rework_metrics import summarize_rework
+from .repair_work_time_values import effective_seconds
 
 
 class RepairReworkKPI(models.AbstractModel):
@@ -66,12 +67,7 @@ class RepairReworkKPI(models.AbstractModel):
             .with_env(self.env)
         )
         lines.check_access("read")
-        latest = self.env["mc.rov.repair.rework.event"]._latest(lines)
-        for line in lines:
-            event = latest.get(line.id)
-            state = event.state if event and event.state != "proposal" else "pending"
-            visits[line.repair_id.id].append((state, line.horas, line.origen))
-        summary = summarize_rework(visits)
+        summary = self._summarize_closed_visits(visits, lines)
         labels = dict(ORIGENES, unknown=_("Sin causa registrada"))
         summary["causes"] = [
             {"key": key, "label": labels[key], **values}
@@ -80,3 +76,30 @@ class RepairReworkKPI(models.AbstractModel):
             )
         ]
         return summary
+
+    def _summarize_closed_visits(self, visits, lines):
+        latest = self.env["mc.rov.repair.rework.event"]._latest(lines)
+        adjustments = (
+            self.env["mc.rov.repair.work.adjustment"]
+            .sudo()
+            .search([("line_id", "in", lines.ids), ("approved_at", "!=", False)], order="id")
+        )
+        # Una nueva aprobación reemplaza el ajuste del mismo tramo. Los tramos
+        # agregados manualmente cuentan por separado.
+        effective = {
+            (change.line_id.id, change.segment_id.id or -change.id): change
+            for change in adjustments
+        }
+        adjusted_lines = {line_id for line_id, _ in effective}
+        for line in lines:
+            event = latest.get(line.id)
+            if event:
+                state = "pending" if event.state == "proposal" else event.state
+            else:
+                state = "adjusted" if line.id in adjusted_lines else "pending"
+            visits[line.repair_id.id].append((state, line.horas, line.origen))
+        approved_seconds = [
+            int(effective_seconds([(change.approved_start, change.approved_end)]))
+            for change in effective.values()
+        ]
+        return summarize_rework(visits, approved_seconds=approved_seconds)

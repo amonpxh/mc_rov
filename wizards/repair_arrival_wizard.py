@@ -36,12 +36,18 @@ class RepairArrivalWizard(models.TransientModel):
             or (repair.picking_id and repair.picking_id != picking)
         ):
             raise UserError(_("La recepción debe corresponder a la visita del ROV."))
+        owner = repair.mc_propietario_lot_id
+        if (
+            not owner
+            or owner.commercial_partner_id == repair.company_id.partner_id.commercial_partner_id
+        ):
+            owner = repair.partner_id
         if (
             picking.state != "done"
             or picking.picking_type_code != "incoming"
             or not picking.date_done
-            or not repair.partner_id
-            or picking.partner_id.commercial_partner_id != repair.partner_id.commercial_partner_id
+            or not owner
+            or picking.partner_id.commercial_partner_id != owner.commercial_partner_id
         ):
             raise UserError(_("Seleccione una recepción validada del cliente de la visita."))
         lines = picking.move_line_ids
@@ -55,6 +61,42 @@ class RepairArrivalWizard(models.TransientModel):
             and line.location_dest_id.usage == "internal"
         ):
             raise UserError(_("La transferencia no acredita el ingreso de la serie de la visita."))
+
+    @api.model
+    def _native_arrival_date(self, repair):
+        """Usa la validación de la recepción vinculada si identifica una sola visita."""
+        repair.ensure_one()
+        if not isinstance(repair.id, int) or not repair.has_access("read"):
+            return False
+        picking = repair.picking_id
+        if not picking or not picking.has_access("read"):
+            return False
+        try:
+            self._check_receipt(repair, picking)
+        except (AccessError, UserError):
+            return False
+        if picking.date_done > fields.Datetime.now():
+            return False
+        # Una referencia duplicada no puede convertir un solo ingreso en dos visitas.
+        if self.env["repair.order"].sudo().search_count(
+            [
+                ("id", "!=", repair.id),
+                ("company_id", "=", repair.company_id.id),
+                ("picking_id", "=", picking.id),
+                ("lot_id", "=", repair.lot_id.id),
+                ("state", "!=", "cancel"),
+            ],
+            limit=1,
+        ) or self.env["mc.rov.repair.arrival"].sudo().search_count(
+            [
+                ("repair_id", "!=", repair.id),
+                ("picking_id", "=", picking.id),
+                ("lot_id", "=", repair.lot_id.id),
+            ],
+            limit=1,
+        ):
+            return False
+        return picking.date_done
 
     def action_apply(self):
         self.ensure_one()
@@ -89,28 +131,44 @@ class RepairArrivalWizard(models.TransientModel):
             limit=1,
         )
         if existing:
-            if (
-                (existing.repair_id, existing.picking_id, existing.lot_id)
-                == (repair, picking, repair.lot_id)
-                and existing.validated_at == picking.date_done
-                and existing.arrived_at == arrived
-                and existing.reason == reason
-            ):
-                return {"type": "ir.actions.act_window_close"}
-            raise UserError(
-                _("La visita o la recepción de esta serie ya tiene evidencia registrada.")
+            if (existing.repair_id, existing.picking_id, existing.lot_id) != (
+                repair,
+                picking,
+                repair.lot_id,
+            ) or existing.validated_at != picking.date_done:
+                raise UserError(
+                    _("La visita o la recepción de esta serie ya tiene evidencia registrada.")
+                )
+            if existing._effective_arrival() != arrived:
+                if not reason:
+                    raise UserError(_("Explique el motivo de corregir la llegada."))
+                self.env["mc.rov.repair.arrival.correction"].sudo().create(
+                    {
+                        "arrival_id": existing.id,
+                        "arrived_at": arrived,
+                        "actor_id": self.env.uid,
+                        "reason": reason,
+                    }
+                )
+        else:
+            ledger.create(
+                {
+                    "repair_id": repair.id,
+                    "picking_id": picking.id,
+                    "lot_id": repair.lot_id.id,
+                    "company_id": repair.company_id.id,
+                    "actor_id": self.env.uid,
+                    "arrived_at": arrived,
+                    "validated_at": picking.date_done,
+                    "reason": reason,
+                }
             )
-        ledger.create(
-            {
-                "repair_id": repair.id,
-                "picking_id": picking.id,
-                "lot_id": repair.lot_id.id,
-                "company_id": repair.company_id.id,
-                "actor_id": self.env.uid,
-                "arrived_at": arrived,
-                "validated_at": picking.date_done,
-                "reason": reason,
-            }
+        repair.invalidate_recordset(
+            [
+                "mc_arrived_at",
+                "mc_arrival_validated_at",
+                "mc_arrival_recorded",
+                "mc_custody_receipt_id",
+            ]
         )
-        repair.invalidate_recordset(["mc_arrived_at", "mc_arrival_validated_at"])
         return {"type": "ir.actions.act_window_close"}

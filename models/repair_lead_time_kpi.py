@@ -70,7 +70,15 @@ class RepairLeadTimeKPI(models.AbstractModel):
             picking = entry.picking_id.with_env(self.env)
             repair = entry.repair_id.with_env(self.env)
             if picking.has_access("read") and entry.lot_id.id == repair.lot_id.id:
-                result[repair.id] = entry.arrived_at
+                result[repair.id] = entry._effective_arrival()
+        # La corrección explícita prevalece. Si existe pero el lector no puede
+        # consultarla, no presentar la fecha de validación como si fuera efectiva.
+        native = self.env["mc.rov.repair.arrival.wizard"]
+        unrecorded = sorted(set(departures) - set(entries.repair_id.ids))
+        for repair in self.env["repair.order"].browse(unrecorded):
+            arrived_at = native._native_arrival_date(repair)
+            if arrived_at:
+                result[repair.id] = arrived_at
         return result
 
     @api.model

@@ -9,15 +9,8 @@
                 <header>
                     <field name="mc_final_attempt_pending" invisible="1"/>
                     <field name="mc_final_identity_locked" invisible="1"/>
-                    <button name="action_start_final_acceptance" type="object"
-                            string="Iniciar intento final" class="btn-primary"
-                            invisible="mc_acceptance_purpose != 'final' or estado != 'borrador' or mc_final_attempt_pending"/>
-                    <button name="action_record_final_failure" type="object"
-                            string="Registrar fallo"
-                            confirm="Se conservará el intento como rechazado por un fallo real. La revisión seguirá en borrador."
-                            invisible="mc_acceptance_purpose != 'final' or estado != 'borrador' or not mc_final_attempt_pending"/>
                     <button name="action_confirmar" type="object" string="Confirmar"
-                            class="btn-primary" invisible="estado != 'borrador' or (mc_acceptance_purpose == 'final' and not mc_final_attempt_pending)"/>
+                            class="btn-primary" invisible="estado != 'borrador'"/>
                     <button name="action_volver_a_borrador" type="object"
                             string="Volver a borrador"
                             invisible="estado != 'confirmado'"/>
@@ -101,7 +94,7 @@
                                  primera de la visita trae "primer diagnóstico" por defecto;
                                  la que abre el botón nace vacía, para forzar la elección
                                  justo donde importa. -->
-                            <field name="motivo" readonly="estado == 'confirmado'"
+                            <field name="motivo" readonly="estado == 'confirmado' or mc_acceptance_purpose == 'final'"
                                    invisible="not repair_id" required="repair_id"/>
                             <field name="horas_operacion" readonly="estado == 'confirmado'"/>
                             <field name="resultado" readonly="1"/>
@@ -114,24 +107,10 @@
                          Eran cinco hasta 19.0.14.0.0: "Corridas" se fusionó en Pruebas
                          —la corrida no es una prueba sino la condición bajo la cual se probó, y
                          ocurre en la misma sesión— y "Condiciones" desapareció con ella. -->
-                    <group string="Aceptación final de reparación" invisible="tipo != 'reparacion' or not repair_id">
-                        <group>
-                            <field name="mc_acceptance_purpose" string="Finalidad"
-                                   readonly="estado != 'borrador' or mc_final_identity_locked"/>
-                            <field name="mc_correction_required" string="Requiere corrección"
-                                   invisible="mc_acceptance_purpose != 'final'" readonly="estado != 'borrador'"/>
-                            <field name="mc_retest_required" string="Requiere reensayo"
-                                   invisible="mc_acceptance_purpose != 'final'" readonly="estado != 'borrador'"/>
-                        </group>
-                        <group invisible="mc_acceptance_purpose != 'final'">
-                            <div class="text-muted" colspan="2">
-                                Iniciar el intento fija los requisitos de esta comprobación.
-                                Confirmar registra su resultado; la liberación y la salida del equipo son pasos posteriores.
-                            </div>
-                            <field name="mc_final_failure_reason" placeholder="Explique el fallo real antes de pulsar Registrar fallo"
-                                   readonly="estado != 'borrador' or not mc_final_attempt_pending"/>
-                        </group>
-                    </group>
+                    <field name="mc_acceptance_purpose" invisible="1"/>
+                    <div class="fw-semibold mb-2" invisible="mc_acceptance_purpose != 'final'">
+                        Comprobación final de reparación
+                    </div>
                     <notebook>
                         <page string="Sellos" name="page_sellos"
                               invisible="tipo != 'reparacion'">
@@ -696,14 +675,6 @@
                             <group>
                                 <group string="Resultado conjunto">
                                     <field name="mc_new_acceptance_state" readonly="1"/>
-                                    <field name="mc_correction_required" string="Requiere corrección" readonly="estado != 'borrador'"/>
-                                    <field name="mc_retest_required" string="Requiere reensayo" readonly="estado != 'borrador'"/>
-                                </group>
-                                <group string="Fallo real durante la comprobación"
-                                       invisible="not mc_new_attempt_pending or mc_new_phase_recorded">
-                                    <field name="mc_new_failure_reason"/>
-                                    <button name="action_record_new_acceptance_failure" type="object"
-                                            string="Registrar fallo del intento" class="btn-secondary"/>
                                 </group>
                             </group>
                             <p>La aceptación requiere rendimiento y terreno aprobados. Un fallo real

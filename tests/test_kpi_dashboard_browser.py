@@ -111,7 +111,6 @@ class TestKPIDashboardBrowser(HttpCase):
             {"lot_id": new_lot.id, "rnd_id": revisions[0].id, "trn_id": revisions[1].id}
         )
         fen.action_emitir()
-        production._release_rov_unit(new_lot, fen, True)
 
     def _volume_layout(self, size, section):
         company = self.env["res.company"].create({"name": "QA Producción y hallazgos"})

@@ -100,14 +100,12 @@ class TestNewAcceptancePresentation(AcceptanceActivityCommon):
         pages = self._arch().xpath("//notebook/page")
         self.assertEqual(pages[-1].get("name"), "new_acceptance")
 
-    def test_page_exposes_classification_and_real_failure(self):
+    def test_page_omits_extra_classification_and_failure_controls(self):
         self._presentation()
         page = self._arch().xpath("//page[@name='new_acceptance']")[0]
         for name in ("mc_correction_required", "mc_retest_required", "mc_new_failure_reason"):
-            self.assertTrue(page.xpath(f".//field[@name='{name}']"))
-        self.assertTrue(
-            page.xpath(".//button[@name='action_record_new_acceptance_failure'][@type='object']")
-        )
+            self.assertFalse(page.xpath(f".//field[@name='{name}']"))
+        self.assertFalse(page.xpath(".//button[@name='action_record_new_acceptance_failure']"))
 
     def test_failure_action_requires_reason(self):
         self._presentation()

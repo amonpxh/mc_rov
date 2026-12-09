@@ -193,15 +193,7 @@ def _case(registry, context, fixture, phase):
                 fen = env["mc.rov.ficha.equipo.nuevo"].create(
                     {"lot_id": lot.id, "rnd_id": revisions[0].id, "trn_id": revisions[1].id}
                 )
-                # La carrera comprueba la decisión de liberación, no el motor PDF.
-                # El render real se comprueba por los HttpCase poblados del mismo CI.
-                with patch.object(
-                    type(env["ir.actions.report"]),
-                    "_render_qweb_pdf",
-                    return_value=(b"%PDF-1.4\nQA race\n%%EOF", "pdf"),
-                ):
-                    fen.action_emitir()
-                case.update(kind="released", fen=fen.id)
+                case.update(model=fen._name, source=fen.id, state="estado", kind="released")
         else:
             record = env["mc.rov.revision"].create(
                 {
@@ -242,11 +234,14 @@ def _action(env, case):
         if record.state != "done":
             record.with_context(skip_redirection=True).button_mark_done()
     elif case["phase"] == "release_pair":
-        record._release_rov_unit(
-            env["stock.lot"].browse(case["lot"]),
-            env["mc.rov.ficha.equipo.nuevo"].browse(case["fen"]),
-            True,
-        )
+        if record.estado == "borrador":
+            # El HttpCase usa el render real; la carrera aísla transacción e idempotencia.
+            with patch.object(
+                type(env["ir.actions.report"]),
+                "_render_qweb_pdf",
+                return_value=(b"%PDF-1.4\nQA race\n%%EOF", "pdf"),
+            ):
+                record.action_emitir()
     else:
         record.action_confirmar()
 
@@ -308,6 +303,10 @@ def _race(registry, context, fixture, case):
             assert evidence.actor_id.id == fixture["users"][1]
         if case["model"] == "repair.order":
             assert env["stock.move"].search_count([("repair_id", "=", case["source"])]) == 1
+        if case["phase"] == "release_pair":
+            fen = env[case["model"]].browse(case["source"])
+            assert fen.estado == "emitida" and fen.pdf_attachment_id
+            assert evidence.payload["pdf_attachment_id"] == fen.pdf_attachment_id.id
         assert evidence.lot_id.product_id == evidence.product_id
     return {"phase": case["phase"], "workers": outcomes, "events": 1, "actor_verified": True}
 
@@ -420,7 +419,7 @@ def _verify_operational_browsers(browser_args, report):
             3,
         ),
         ("q2", "TestRepairReturnBrowser", ["test_operational_link_and_both_verdicts"], 5),
-        ("q3", "TestRepairReworkBrowser", ["test_operational_rework_in_close"], 3),
+        ("q3", "TestRepairReworkBrowser", ["test_operational_work_hours_in_close"], 3),
     ):
         started = re.findall(rf"Starting {test_class}\.(test_\w+)", result)
         report[f"{key}_browser"] = bool(

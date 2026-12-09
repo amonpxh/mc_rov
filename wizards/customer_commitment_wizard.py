@@ -121,6 +121,17 @@ class CustomerCommitmentHistory(models.TransientModel):
     sale_id = fields.Many2one("sale.order", readonly=True, string="Pedido de venta")
     repair_id = fields.Many2one("repair.order", readonly=True, string="Orden de reparación")
     content = fields.Html(compute="_compute_content", string="Historial")
+    can_open_capture = fields.Boolean(compute="_compute_can_open_capture")
+
+    @api.depends("sale_id.mc_can_capture_commitment", "repair_id.mc_can_capture_commitment")
+    @api.depends_context("uid", "company")
+    def _compute_can_open_capture(self):
+        for history in self:
+            source = history.sale_id or history.repair_id
+            history.can_open_capture = bool(source and source.mc_can_capture_commitment)
+
+    def action_open_capture(self):
+        return self.env["mc.rov.customer.commitment"]._open_capture(wizard_source(self))
 
     @api.constrains("sale_id", "repair_id")
     def _check_history_source(self):
