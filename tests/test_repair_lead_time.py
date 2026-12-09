@@ -121,6 +121,20 @@ class TestRepairLeadTime(TransactionCase):
         with self.assertRaises(AccessError):
             event.write({"arrived_at": receipt.date_done})
 
+    def test_conflicting_initial_dialog_does_not_become_a_correction(self):
+        repair, receipt, _outgoing, _attachment = self._case()
+        values = {
+            "delayed": True,
+            "arrived_at": receipt.date_done - timedelta(days=1),
+            "reason": "Validación posterior QA",
+        }
+        stale = arrival_wizard(repair, receipt, **values)
+        arrival_wizard(repair, receipt).action_apply()
+        with self.assertRaisesRegex(UserError, "ya tiene evidencia registrada"):
+            stale.action_apply()
+        arrival_wizard(repair, receipt, **values).action_apply()
+        self.assertEqual(repair.mc_arrived_at, values["arrived_at"])
+
     def test_rejects_later_time_and_wrong_transfer(self):
         repair, receipt, outgoing, _attachment = self._case()
         with self.assertRaises(UserError):

@@ -43,40 +43,55 @@ class DetentionWizard(models.TransientModel):
         line = self.work_line_id
         if line and line._mc_work_access() != source:
             raise AccessError(_("El trabajo no corresponde a la orden de la detención."))
+        lock_source(source)
         if self.decision == "start":
-            if line:
-                lock_source(source)
-                if line._mc_active_work_segment().line_id.id != line.id:
-                    raise ValidationError(_("El cronómetro de ese trabajo ya no está en curso."))
-            service._start_detention(
-                source,
-                self.cause,
-                self.responsible_employee_id.id,
-                self.explanation or "",
-                line,
-            )
-            if line:
-                line.action_mc_pause_work_clock()
-                line.invalidate_recordset(["mc_clock_blocked"])
+            self._register_start(service, source, line)
         else:
-            if self.option_id and self.option_id.wizard_id != self:
-                raise AccessError(_("La detención no pertenece a este asistente."))
-            key = self.option_id.interval_key if self.option_id else self.interval_key
-            if not key or not key.isascii() or not key.isdecimal() or len(key) > 20:
-                raise ValidationError(_("Seleccione una detención."))
-            identity = int(key)
-            candidates = service._rows(source)
-            row = candidates.filtered(lambda item: item.id == identity)
-            if not row or (
-                line and (row.work_line_id.id != line.id or row.actor_id.id != self.env.uid)
-            ):
-                raise AccessError(_("La detención no pertenece a esta orden."))
-            service.finish_detention(identity, self.explanation or "")
-            if line:
-                line.invalidate_recordset(["mc_clock_blocked"])
-                if not any(not item.ended_at for item in candidates):
-                    line.action_mc_start_work_clock()
+            self._register_resume(service, source, line)
         return {"type": "ir.actions.act_window_close"}
+
+    def _register_start(self, service, source, line):
+        line = line or source._detention_active_work_line()
+        if line and line._mc_active_work_segment().line_id.id != line.id:
+            raise ValidationError(_("El cronómetro de ese trabajo ya no está en curso."))
+        service._start_detention(
+            source,
+            self.cause,
+            self.responsible_employee_id.id,
+            self.explanation or "",
+            line,
+        )
+        if line:
+            line.action_mc_pause_work_clock()
+            line.invalidate_recordset(["mc_clock_blocked"])
+
+    def _register_resume(self, service, source, line):
+        if self.option_id and self.option_id.wizard_id != self:
+            raise AccessError(_("La detención no pertenece a este asistente."))
+        key = self.option_id.interval_key if self.option_id else self.interval_key
+        if not key or not key.isascii() or not key.isdecimal() or len(key) > 20:
+            raise ValidationError(_("Seleccione una detención."))
+        identity = int(key)
+        candidates = service._rows(source)
+        row = candidates.filtered(lambda item: item.id == identity)
+        if not row or (
+            line and (row.work_line_id.id != line.id or row.actor_id.id != self.env.uid)
+        ):
+            raise AccessError(_("La detención no pertenece a esta orden."))
+        if row.ended_at:
+            return
+        service.finish_detention(identity, self.explanation or "")
+        if not line and row.actor_id.id == self.env.uid:
+            own_line = row.work_line_id.with_env(self.env)
+            if own_line and own_line.has_access("write"):
+                line = own_line
+        if line:
+            line.invalidate_recordset(["mc_clock_blocked"])
+            if (
+                not any(not item.ended_at for item in candidates)
+                and not line._mc_active_work_segment()
+            ):
+                line.action_mc_start_work_clock()
 
 
 class DetentionWizardOption(models.TransientModel):

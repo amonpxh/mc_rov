@@ -13,16 +13,11 @@
                  t-att-class="{ mc_repair_clock_running: task?.running, mc_repair_clock_blocked: task?.blocked }">
             <div class="mc_repair_clock_header">
                 <strong class="mc_repair_clock_title lh-sm">Cronómetro de reparación</strong>
-                <div t-if="task?.can_operate" class="mc_repair_clock_primary">
+                <div t-if="task?.can_operate and !task.blocked" class="mc_repair_clock_primary">
                     <button t-if="task.running" type="button" class="btn btn-primary"
                             t-att-disabled="selection.busy"
                             t-on-click="() => this.run('action_mc_pause_work_clock')">
                         Pausar <i class="fa fa-pause" aria-hidden="true"/>
-                    </button>
-                    <button t-elif="task.blocked" type="button" class="btn btn-primary"
-                            t-att-disabled="selection.busy"
-                            t-on-click="() => this.run('action_mc_resume_work_detention')">
-                        Reanudar trabajo <i class="fa fa-play" aria-hidden="true"/>
                     </button>
                     <button t-else="" type="button" class="btn btn-primary"
                             t-att-disabled="selection.busy"
@@ -77,11 +72,6 @@
                             t-att-disabled="selection.busy"
                             t-on-click="() => this.run('action_mc_finish_work_clock')">
                         Terminar trabajo <i class="fa fa-stop" aria-hidden="true"/>
-                    </button>
-                    <button type="button" class="btn btn-link d-inline-flex align-items-center gap-2"
-                            t-att-disabled="selection.busy"
-                            t-on-click="() => this.run('action_mc_open_work_detention')">
-                        Detener por bloqueo <i class="fa fa-lock" aria-hidden="true"/>
                     </button>
                 </t>
             </div>

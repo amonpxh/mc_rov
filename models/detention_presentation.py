@@ -145,7 +145,14 @@ class DetentionOrderPresentation(models.AbstractModel):
         return action
 
     def action_open_detention_start(self):
-        return self._open_detention("start")
+        return self._open_detention("start", self._detention_active_work_line())
+
+    def _detention_active_work_line(self):
+        self.ensure_one()
+        if self._name != "repair.order" or not self.env.user.has_group("stock.group_stock_user"):
+            return False
+        line = self.env["mc.rov.linea.falla"]._mc_active_work_segment().line_id.with_env(self.env)
+        return line if line.repair_id.id == self.id and line.has_access("write") else False
 
     def action_open_detention_finish(self):
         return self._open_detention("finish")

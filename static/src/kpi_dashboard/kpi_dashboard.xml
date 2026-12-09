@@ -133,6 +133,29 @@
                                         t-att-data-volume-source="card.source" t-on-click="() => this.openProductionSources(card.source)">Ver documentos de origen</button>
                                 </article>
                             </div>
+                            <div class="mt-4" data-kpi-weekly-volume="">
+                                <h3>Producción por semana</h3>
+                                <p class="text-muted">Semanas desde el lunes en Santiago. Se muestran las semanas con volumen acreditado dentro del período.</p>
+                                <div t-if="weeklyVolume.length" class="table-responsive">
+                                    <table class="table table-sm">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Semana del</th>
+                                                <th scope="col" class="text-end">Reparaciones terminadas</th>
+                                                <th scope="col" class="text-end">Unidades fabricadas</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr t-foreach="weeklyVolume" t-as="week" t-key="week.week_start">
+                                                <th scope="row" t-esc="week.label"/>
+                                                <td class="text-end" t-esc="week.repairs"/>
+                                                <td class="text-end" t-esc="week.manufactured"/>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <p t-else="" class="text-muted">Sin reparaciones terminadas o unidades fabricadas acreditadas para esta selección.</p>
+                            </div>
                             <div t-if="productionMetrics.balances" class="mc_kpi_balances mt-4">
                                 <h3>Saldos al corte</h3>
                                 <p class="text-muted">Usan todo el historial hasta «Hasta», o el historial registrado si no indica fin. No son una resta de los hitos del período.</p>

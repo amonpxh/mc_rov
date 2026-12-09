@@ -6,6 +6,7 @@
         <field name="arch" type="xml">
             <form string="Acreditar llegada al taller">
                 <group>
+                    <field name="arrival_version" invisible="1" force_save="1"/>
                     <field name="repair_id" options="{'no_open': True}"/>
                     <field name="picking_id" domain="[('state', '=', 'done'), ('picking_type_code', '=', 'incoming')]"
                            options="{'no_create': True, 'no_open': True}"/>

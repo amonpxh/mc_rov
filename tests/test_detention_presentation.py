@@ -7,6 +7,7 @@ from odoo.tests.common import new_test_user
 from . import test_detention_capture as capture_contracts
 from . import test_detention_boundaries as boundaries
 from .acceptance_activity_common import AcceptanceActivityCommon
+from .test_repair_rework import prepare_q3_order
 
 
 @tagged("post_install", "-at_install", "detention_presentation")
@@ -137,6 +138,31 @@ class TestDetentionPresentation(AcceptanceActivityCommon):
         self.assertEqual(len(wizard.option_ids), 2)
         self.assertFalse(wizard.option_id)
 
+    def test_order_action_pauses_and_resumes_the_operators_active_task(self):
+        model = self._feature()
+        operator = self._service().env.user
+        order = prepare_q3_order(self.env, self.product, self.lot)
+        order.linea_falla_ids.write({"horas": 0})
+        order.action_repair_start()
+        order = order.with_user(operator)
+        line = order.linea_falla_ids[0]
+        line.action_mc_start_work_clock()
+
+        action = order.action_open_detention_start()
+        self.assertEqual(action["context"]["default_work_line_id"], line.id)
+        model.with_user(operator).with_context(**action["context"]).create(
+            {"cause": "materials", "responsible_employee_id": self.empleado.id}
+        ).action_apply()
+        self.assertFalse(line._mc_active_work_segment())
+        self.assertTrue(line.mc_clock_blocked)
+
+        action = order.action_open_detention_finish()
+        wizard = model.with_user(operator).browse(action["res_id"])
+        self.assertTrue(wizard.option_id)
+        wizard.action_apply()
+        self.assertFalse(line.mc_clock_blocked)
+        self.assertEqual(line._mc_active_work_segment().line_id.id, line.id)
+
     def test_forged_default_context_cannot_finish_another_source(self):
         model = self._feature()
         service = self._service()
@@ -206,6 +232,10 @@ class TestDetentionPresentation(AcceptanceActivityCommon):
         for identity in ("view_repair_detentions", "view_production_detentions"):
             view = self.env.ref("mc_rov." + identity)
             arch = view._get_combined_arch()
-            self.assertEqual(len(arch.xpath("//page[@name='mc_detentions']")), 1)
-            self.assertTrue(arch.xpath("//button[@name='action_open_detention_start']"))
-            self.assertTrue(arch.xpath("//field[@name='mc_detention_history_html']"))
+            history = arch.xpath("//page[@name='mc_detentions']")
+            self.assertEqual(len(history), 1)
+            self.assertFalse(history[0].xpath(".//button"))
+            self.assertTrue(history[0].xpath(".//field[@name='mc_detention_history_html']"))
+            self.assertEqual(
+                len(arch.xpath("//header/button[@name='action_open_detention_start']")), 1
+            )

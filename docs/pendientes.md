@@ -1,3 +1,18 @@
+## Seguimiento del PR #133 — detenciones, producción semanal y F6
+
+- Reparación y Fabricación tienen «Detener por bloqueo» y «Reanudar trabajo»
+  en la cabecera. La pestaña Detenciones conserva el historial. En Reparación,
+  si el operador tiene un cronómetro activo en esa orden, el bloqueo se vincula
+  al trabajo y lo pausa. Una pausa habitual sigue sin generar un bloqueo.
+- Producción muestra reparaciones terminadas y unidades fabricadas por semana
+  de Santiago. Reutiliza los filtros y los hechos acreditados de las tarjetas.
+- F6 conserva en el formulario la versión de la constancia al abrirlo.
+  Una segunda confirmación con fecha distinta exige reabrir para corregir.
+  Los reintentos con el mismo dato siguen siendo idempotentes.
+- Pasaron las 23 pruebas puras de volumen, incluida la agregación semanal.
+  Los casos de navegador y Odoo nativo quedan pendientes para el candidato.
+  El PR sigue en borrador, sin integración ni despliegue.
+
 ## Cierre del ensayo y candidato del PR #133 — 2026-12-09
 
 Los tres avisos se aprobaron en QA 8075. También quedan acreditados el cierre
@@ -43,15 +58,25 @@ solo con promesa; Q2 usa el vínculo y motivo registrado por Taller y deja la
 tasa pendiente de seguimiento acreditado; Q3 suma la duración vigente y
 cuenta los tramos aprobados por Supervisor.
 
-El candidato se prepara en la rama local `codex/q3-redisenio-final`, sobre
-`237aaa2`. Pasaron sintaxis de los Python, XML y JS modificados, estructura
+El candidato `162943c` quedó en `codex/q3-redisenio-final` sobre `237aaa2`
+y se publicó con autorización en el PR #133, que sigue en borrador.
+Pasaron sintaxis de los Python, XML y JS modificados, estructura
 del CSV de accesos, referencias del manifiesto y `git diff --check`.
 Se corrigieron hallazgos de formato y lint del candidato con cambios que
 conservan las reglas ensayadas. Pasaron las 30 pruebas focalizadas de cálculo
 de Compromisos tras ese ajuste.
-Se mantiene la versión del manifiesto hasta preparar la entrega. El CI del
-commit nuevo se comprobará cuando se autorice publicar. Conservar respaldo
-e historial al cerrar QA.
+Se mantiene la versión del manifiesto hasta preparar la entrega. Para este
+commit pasaron Lint, título, Gitleaks, versionado y selección de pruebas
+con los casos puros. Odoo en base efímera falló en la carrera F6
+`timing_conflict` y el control agregado falló por la misma causa.
+Los 76 casos focalizados de Odoo terminaron sin fallos ni errores antes
+de las carreras. En el conflicto, las dos confirmaciones concurrentes
+se guardaron. El asistente permite convertir una segunda confirmación
+con motivo en corrección, aunque se hubiese abierto antes de existir
+la primera constancia. El contrato espera una confirmación y un rechazo.
+Queda distinguir la confirmación inicial de una corrección explícita.
+El resultado se registró localmente. Conservar respaldo e historial al
+cerrar QA.
 
 ## Avisos de cierre y emisión — 2026-12-07
 

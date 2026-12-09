@@ -18,6 +18,7 @@ class RepairArrivalWizard(models.TransientModel):
     delayed = fields.Boolean(string="La validación se hizo después de la llegada")
     arrived_at = fields.Datetime(string="Fecha y hora efectivas de llegada")
     reason = fields.Text(string="Motivo")
+    arrival_version = fields.Char(readonly=True, copy=False)
 
     @api.constrains("repair_id", "picking_id")
     def _check_sources(self):
@@ -140,6 +141,12 @@ class RepairArrivalWizard(models.TransientModel):
                     _("La visita o la recepción de esta serie ya tiene evidencia registrada.")
                 )
             if existing._effective_arrival() != arrived:
+                if self.arrival_version != existing._arrival_version():
+                    raise UserError(
+                        _(
+                            "La visita ya tiene evidencia registrada. Vuelva a abrir la llegada para corregirla."
+                        )
+                    )
                 if not reason:
                     raise UserError(_("Explique el motivo de corregir la llegada."))
                 self.env["mc.rov.repair.arrival.correction"].sudo().create(
@@ -151,6 +158,8 @@ class RepairArrivalWizard(models.TransientModel):
                     }
                 )
         else:
+            if self.arrival_version:
+                raise UserError(_("La constancia cambió. Vuelva a abrir la llegada."))
             ledger.create(
                 {
                     "repair_id": repair.id,

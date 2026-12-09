@@ -57,6 +57,12 @@ class RepairArrival(models.Model):
         latest = self.correction_ids.sorted("id")[-1:]
         return latest.arrived_at if latest else self.arrived_at
 
+    def _arrival_version(self):
+        """Identifica la constancia y la última enmienda que vio el operador."""
+        self.ensure_one()
+        latest = self.correction_ids.sorted("id")[-1:]
+        return f"{self.id}:{latest.id or 0}"
+
 
 class RepairArrivalCorrection(models.Model):
     """Enmienda la hora física sin modificar la recepción ni la constancia original."""
@@ -267,7 +273,18 @@ class RepairOrderArrival(models.Model):
         if self.mc_custody_receipt_id:
             defaults["default_picking_id"] = self.mc_custody_receipt_id.id
         if self.mc_arrival_recorded:
-            defaults.update(default_delayed=True, default_arrived_at=self.mc_arrived_at)
+            entry = (
+                self.env["mc.rov.repair.arrival"]
+                .sudo()
+                .search(
+                    [("repair_id", "=", self.id), ("company_id", "=", self.company_id.id)], limit=1
+                )
+            )
+            defaults.update(
+                default_delayed=True,
+                default_arrived_at=self.mc_arrived_at,
+                default_arrival_version=entry._arrival_version(),
+            )
         return {
             "type": "ir.actions.act_window",
             "name": _("Acreditar llegada al taller"),

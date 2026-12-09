@@ -164,13 +164,21 @@ describe("mc_rov KPI dashboard", () => {
     });
 
     test("Producción distingue visitas equipos y hitos", async () => {
-        await setup();
+        const data = report();
+        data.production.metrics.weekly = [
+            { week_start: "2026-11-09", repairs: 3, manufactured: 0 },
+            { week_start: "2026-11-16", repairs: 0, manufactured: 2 },
+        ];
+        await setup({ report: data });
         await click("[data-section='production']");
         await animationFrame();
         expect("[data-volume='repair']").toHaveText(/3/);
         expect("[data-volume='repair']").toHaveText(/2 equipos/);
         expect("[data-volume='manufactured']").toHaveText(/2/);
         expect("[data-volume='outbound']").toHaveText(/0/);
+        expect("[data-kpi-weekly-volume] tbody tr").toHaveCount(2);
+        expect("[data-kpi-weekly-volume] tbody tr:first-child td:first-of-type").toHaveText("3");
+        expect("[data-kpi-weekly-volume] tbody tr:last-child td:last-of-type").toHaveText("2");
     });
 
     test("Hallazgos muestra Pareto de observaciones y acumulado", async () => {

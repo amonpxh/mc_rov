@@ -5,7 +5,7 @@ import { registry } from "@web/core/registry";
 import { useBus, useService } from "@web/core/utils/hooks";
 import { user, userBus } from "@web/core/user";
 import { useSetupAction } from "@web/search/action_hook";
-import { deserializeDateTime, formatDateTime } from "@web/core/l10n/dates";
+import { deserializeDate, deserializeDateTime, formatDate, formatDateTime } from "@web/core/l10n/dates";
 import { DashboardLoader } from "./loader";
 import { firstPassPresentation, formatPercent } from "./presentation";
 
@@ -163,6 +163,12 @@ export class KPIDashboard extends Component {
     get modelOptions() { return this.productionMetrics?.filters?.model_options || []; }
     get revisionOptions() { return this.productionMetrics?.filters?.revision_options || []; }
     get customerOptions() { return this.productionMetrics?.filters?.customer_options || []; }
+    get weeklyVolume() {
+        return (this.productionMetrics?.weekly || []).map((week) => ({
+            ...week,
+            label: formatDate(deserializeDate(week.week_start)),
+        }));
+    }
     get volumeCards() {
         const metrics = this.productionMetrics;
         if (!metrics) return [];
