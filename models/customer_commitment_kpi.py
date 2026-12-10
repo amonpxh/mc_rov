@@ -1,4 +1,4 @@
-"""Consulta F3 de promesas y salidas acreditadas por documentos autorizados."""
+"""Consulta F3 de disponibilidad y entregas a partir de los documentos autorizados."""
 
 from collections import defaultdict
 
@@ -12,7 +12,7 @@ from .production_kpi_metrics import local_day, period_bounds
 
 
 class CustomerCommitmentKPI(models.AbstractModel):
-    """Concilia cada promesa contra sus propios movimientos sin exponer la evidencia privada."""
+    """Compara cada promesa con el hito acreditado de su documento de origen."""
 
     _name = "mc.rov.customer.commitment.kpi"
     _description = "Cumplimiento de compromisos al cliente"
@@ -46,27 +46,8 @@ class CustomerCommitmentKPI(models.AbstractModel):
             and set(row.lot_ids.ids) <= lots
         )
 
-    def _base_moves(self, row, cutoff):
-        """Una visita se concilia por su relación operativa, incluso en una venta de servicio."""
-        if row.repair_id:
-            links = Domain("repair_id", "=", row.repair_id.id)
-            # El picking_id nativo de Reparación corresponde a la recepción.
-            ledger = self.env["mc.rov.customer.dispatch"].sudo()
-            repair_pickings = ledger.search(
-                [
-                    ("repair_ids", "in", row.repair_id.ids),
-                    ("company_id", "=", row.company_id.id),
-                    ("create_date", "<=", cutoff),
-                ]
-            ).picking_id
-            current = self._dispatches(repair_pickings, cutoff, row.company_id.id)
-            explicit = [
-                pid for pid, evidence in current.items() if row.repair_id in evidence.repair_ids
-            ]
-            if explicit:
-                links |= Domain("picking_id", "in", explicit)
-        else:
-            links = Domain("sale_line_id", "=", row.sale_line_id.id)
+    def _base_moves(self, row):
+        links = Domain("sale_line_id", "=", row.sale_line_id.id)
         return (
             self.env["stock.move"]
             .sudo()
@@ -129,14 +110,14 @@ class CustomerCommitmentKPI(models.AbstractModel):
             return lines.filtered(lambda line: not line.lot_id or line.lot_id in row.lot_ids)
         return lines
 
-    def _departure_times(self, line, row, evidence):
+    def _departure_times(self, line, evidence):
         """Una salida sin constancia conserva su incertidumbre y nunca usa date_done."""
         if evidence:
             repairs = evidence.repair_ids.filtered(
                 lambda repair: repair.lot_id.id == line.lot_id.id
             )
-            if repairs and repairs != row.repair_id:
-                # La misma serie acreditada para una visita no acredita otra promesa.
+            if repairs:
+                # Una salida acreditada para una visita no acredita una venta de equipo nuevo.
                 return None
             if evidence.kind != "invalidated" and evidence._evidence_matches(line.picking_id):
                 return (
@@ -166,7 +147,7 @@ class CustomerCommitmentKPI(models.AbstractModel):
         times = (
             (None, move.date, move.date)
             if kind == "return"
-            else self._departure_times(line, row, dispatches.get(line.picking_id.id))
+            else self._departure_times(line, dispatches.get(line.picking_id.id))
         )
         if times is None:
             return None
@@ -181,14 +162,12 @@ class CustomerCommitmentKPI(models.AbstractModel):
         }
 
     def _movement_rows(self, row, cutoff):
-        outbound = self._base_moves(row, cutoff)
+        outbound = self._base_moves(row)
         lines = self._authorized_lines(row, outbound)
         dispatches = self._dispatches(lines.picking_id, cutoff, row.company_id.id)
         customer = row._commitment_source().with_env(self.env).partner_id.commercial_partner_id
         result, parents = [], defaultdict(list)
-        unknown = (
-            not outbound and bool(row.repair_id) and self._has_unlinked_outbound(row, customer)
-        )
+        unknown = False
         for line in lines:
             value = self._movement_value(line, row, customer, dispatches)
             if value is None:
@@ -205,28 +184,45 @@ class CustomerCommitmentKPI(models.AbstractModel):
             normalized.append(value)
         return normalized, unknown
 
-    def _has_unlinked_outbound(self, row, customer):
-        """Una coincidencia visible solo sirve para advertir cobertura insuficiente."""
-        if not row.lot_ids or not customer:
-            return False
-        return bool(
-            self.env["stock.move.line"].search_count(
+    def _repair_closures(self, rows, cutoff):
+        """Lee cierres sellados solo para las visitas cuyo alcance ya fue autorizado."""
+        events = (
+            self.env["mc.rov.production.event"]
+            .sudo()
+            .search(
                 [
-                    ("company_id", "=", row.company_id.id),
-                    ("lot_id", "in", row.lot_ids.ids),
-                    ("move_id.state", "=", "done"),
-                    ("move_id.date", ">=", row.agreed_at),
-                    ("location_id.usage", "=", "internal"),
-                    ("location_dest_id.usage", "=", "customer"),
-                    ("picking_id.partner_id.commercial_partner_id", "=", customer.id),
+                    ("kind", "=", "repair_done"),
+                    ("repair_id", "in", rows.repair_id.ids),
+                    ("company_id", "in", rows.company_id.ids),
+                    ("at", "<=", cutoff),
                 ],
-                limit=1,
+                order="at, id",
             )
         )
+        first_closure = {}
+        for event in events:
+            key = (event.repair_id.id, event.lot_id.id, event.product_id.id, event.company_id.id)
+            first_closure.setdefault(key, event)
+        closures = {}
+        for row in rows.filtered("repair_id"):
+            event = first_closure.get(
+                (
+                    row.repair_id.id,
+                    row.lot_ids.id if len(row.lot_ids) == 1 else None,
+                    row.product_id.id,
+                    row.company_id.id,
+                )
+            )
+            closures[row.id] = {
+                "ready_at": (
+                    event.at if event and event.payload.get("ready_for_delivery") is True else None
+                ),
+                "historical": bool(event or row.repair_id.state == "done"),
+            }
+        return closures
 
-    def _commitment_input(self, row, cutoff):
-        movements, unknown = self._movement_rows(row, cutoff)
-        return {
+    def _commitment_input(self, row, cutoff, closures):
+        values = {
             "id": row.id,
             "quantity": row.quantity,
             "lot_ids": row.lot_ids.ids,
@@ -244,9 +240,12 @@ class CustomerCommitmentKPI(models.AbstractModel):
                 }
                 for change in row.change_ids
             ],
-            "movements": movements,
-            "coverage_unknown": unknown,
         }
+        if row.repair_id:
+            values["repair_closure"] = closures[row.id]
+        else:
+            values["movements"], values["coverage_unknown"] = self._movement_rows(row, cutoff)
+        return values
 
     def _coverage(self, companies, captured):
         """Cuenta trabajos elegibles con los mismos orígenes que la formalización."""
@@ -334,7 +333,8 @@ class CustomerCommitmentKPI(models.AbstractModel):
         if not any(self.env[model].has_access("read") for model in ("sale.order", "repair.order")):
             raise AccessError(_("Se requiere acceso a los documentos del compromiso."))
         rows = self._history(companies)
-        inputs = [self._commitment_input(row, cutoff) for row in rows]
+        closures = self._repair_closures(rows, cutoff)
+        inputs = [self._commitment_input(row, cutoff, closures) for row in rows]
         dates = [row["promised_date"] or local_day(row["promised_at"]) for row in inputs]
         today = local_day(cutoff)
         earliest = min([today, *(day for day in dates if day)])

@@ -90,6 +90,35 @@ class TestCustomerCommitmentMetrics(unittest.TestCase):
         self.assertAlmostEqual(result["completed"]["percentage"], 800 / 9)
         json.dumps(result)
 
+    def test_repair_ready_on_time_even_when_customer_picks_up_later(self):
+        row = _commitment(
+            repair_closure={"ready_at": _stamp(14), "historical": False},
+            movements=[_movement(1, 11, 18)],
+        )
+        result = self._summary(row)
+        self.assertEqual(result["due"]["on_time"], 1)
+        self.assertEqual(result["completed"]["on_time"], 1)
+        self.assertEqual(result["rows"][0]["completed_date"], _day(14).isoformat())
+
+    def test_historical_repair_without_verified_closure_is_unknown(self):
+        row = _commitment(
+            repair_closure={"ready_at": None, "historical": True},
+            movements=[_movement(1, 11, 14)],
+        )
+        result = self._summary(row)
+        self.assertEqual(result["due"]["unknown"], 1)
+        self.assertEqual(result["due"]["denominator"], 0)
+        self.assertEqual(result["rows"][0]["reason"], "missing_repair_readiness")
+
+    def test_open_repair_with_pickup_cannot_complete_f3(self):
+        row = _commitment(
+            repair_closure={"ready_at": None, "historical": False},
+            movements=[_movement(1, 11, 14)],
+        )
+        result = self._summary(row)
+        self.assertEqual(result["due"]["overdue"], 1)
+        self.assertEqual(result["completed"]["denominator"], 0)
+
     def test_due_uses_original_date_and_completed_uses_effective_date(self):
         commitment = _commitment(promised_date=_day(9), movements=[_movement(1, 11, 10)])
         result = self._summary(commitment, date_to=_day(10))

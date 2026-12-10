@@ -1,4 +1,674 @@
+## Seguimiento del PR #133 — detenciones, producción semanal y F6
+
+- Reparación y Fabricación tienen «Detener por bloqueo» y «Reanudar trabajo»
+  en la cabecera. La pestaña Detenciones conserva el historial. En Reparación,
+  si el operador tiene un cronómetro activo en esa orden, el bloqueo se vincula
+  al trabajo y lo pausa. Una pausa habitual sigue sin generar un bloqueo.
+- Producción muestra reparaciones terminadas y unidades fabricadas por semana
+  de Santiago. Reutiliza los filtros y los hechos acreditados de las tarjetas.
+- F6 conserva en el formulario la versión de la constancia al abrirlo.
+  Una segunda confirmación con fecha distinta exige reabrir para corregir.
+  Los reintentos con el mismo dato siguen siendo idempotentes.
+- Se publicó `1e78e5e` en el #133 en borrador. Lint, Gitleaks, título y
+  versionado pasaron. La simulación JS del componente falló al importar
+  `deserializeDate` en Selección de pruebas. Ese paso impidió ejecutar la
+  carrera F6 y el navegador en la base efímera. El contrato de fechas del
+  simulador se corrigió localmente y las 236 pruebas puras pasaron.
+  Se publicó `5456c7c` en el #133 en borrador. Selección de pruebas, lint,
+  Gitleaks, título y versionado pasaron. En el primer intento del CI
+  `48345903027` pasaron los 76 controles focalizados de Odoo y las cuatro
+  carreras F6 con dos conexiones. El artefacto confirma una confirmación y un
+  rechazo en el conflicto de fechas, con una sola llegada acreditada. El
+  navegador quedó pendiente por un HTTP 500 de Ubuntu al descargar la
+  dependencia de audio de Chrome. El segundo intento del mismo commit falló
+  en la misma descarga y la consulta directa del 10 de diciembre devolvió
+  HTTP 500. La corrección local fija la versión `1.2.11-1ubuntu0.6` del
+  archivo oficial. El descargador real verificó la huella y rechazó una
+  incorrecta. El archivo de seguridad de Ubuntu devolvió la misma huella.
+  En el ensayo aislado de `614fd5c` pasaron las tres descargas, 76 casos
+  focalizados, cuatro carreras F6 con dos conexiones y tres recorridos F6
+  de navegador. El navegador avanzó hasta la comprobación de fecha de F3.
+  Se corrigió localmente el ensayo para enfocar el control nativo antes de
+  comprobar su campo editable. El verificador también usa los recorridos
+  vigentes de F3, Q2 y Q3. El ensayo aislado de `454c123` aprobó cinco
+  casos de navegador operativo, siete del tablero y 122 HOOT. Pasaron
+  cuatro carreras F6 con dos conexiones. La regresión integral ejecutó
+  1.742 casos con cinco fallos y seis errores. Los casos afectados son
+  aceptación de equipo nuevo, fichas, Centro de trabajo y entrada nativa.
+  La base temporal se eliminó. El diagnóstico encontró fixtures del flujo
+  anterior. Las pruebas locales preparan historial previo a la acreditación
+  de fabricación, emiten fichas por su acción real y confirman la advertencia
+  nativa de stock antes de probar el bloqueo de recepción. Queda ejecutar
+  los 11 casos y la regresión nativa. El #133 sigue
+  en borrador con `5456c7c`, sin publicar el candidato, integrar ni desplegar.
+
+## Cierre del ensayo y candidato del PR #133 — 2026-12-09
+
+Los tres avisos se aprobaron en QA 8075. También quedan acreditados el cierre
+sin promesa con PDF, el retiro posterior sin alterar F3, el ajuste de 1 h 15 min,
+los retornos vinculados, el Pareto, la emisión y liberación, el plazo de
+reparación y el inicio de fabricación con recepción parcial sin Compras.
+Los dos controles focalizados de navegador del reloj y de Ajustes de horas
+pasaron el 3 de diciembre.
+
+Con el túnel recuperado, la visita WH/RO/00006 mostró Motor «Sin iniciar»,
+00:00:00 en los tres contadores y 0,00 HH en Trabajos realizados. El estado
+«Sin iniciar» se deriva de la ausencia de tramos y ajustes guardados en la
+línea. La consulta de solo lectura confirmó cero tramos y cero ajustes.
+El log HTTP retenido abarca desde la creación hasta el cierre del
+3 de diciembre. Registra una apertura directa de esa orden y ninguna
+solicitud identificable de inicio, pausa o término del cronómetro en ese
+intervalo. No permite determinar qué ocurrió en el navegador.
+
+En WH/RO/00008, Taller abrió «Detener por bloqueo» desde la tarjeta final,
+registró Repuestos/materiales y asignó el responsable ficticio. Los tres
+contadores se mantuvieron en 00:01:02 durante los 44 s de bloqueo. Al
+seleccionar la detención y confirmar «Registrar reanudación», el reloj volvió
+a avanzar. Quedó pausado en 00:01:07. El historial muestra «Trabajo
+reanudado», responsable y las dos explicaciones. El diálogo pidió elegir
+manualmente la única detención activa. El cambio local preselecciona una
+única opción después de aplicar el filtro de orden, trabajo y actor. Con
+varias opciones conserva la elección manual. El contraste local reprodujo
+el campo vacío anterior y verificó ambos casos con el cambio. El lote
+`resume-single/run.ps1` actualizó solo la presentación de detenciones en
+QA 8075 y verificó HTTP 200. En el navegador integrado, Taller abrió
+«Reanudar trabajo» y el diálogo ya tenía «Repuestos/materiales» seleccionada.
+Confirmó sin tocar el selector, verificó «Trabajo reanudado» en el historial
+y dejó el reloj pausado. La selección con varias opciones se comprobó
+localmente.
+
+«Cobertura y definiciones» queda alineada localmente con F3, Q2 y Q3. Pasaron
+los dos controles focalizados del catálogo. En QA 8075 todavía se sirvieron
+las fichas anteriores antes del cambio. El paquete
+`coverage-definitions/run.ps1` actualizó solo el catálogo en QA 8075
+con HTTP 200 y PID de STAGING intacto. Verificado en el navegador integrado:
+F3 usa el cierre técnico en Reparación y la salida acreditada en Ventas,
+solo con promesa; Q2 usa el vínculo y motivo registrado por Taller y deja la
+tasa pendiente de seguimiento acreditado; Q3 suma la duración vigente y
+cuenta los tramos aprobados por Supervisor.
+
+El candidato `162943c` quedó en `codex/q3-redisenio-final` sobre `237aaa2`
+y se publicó con autorización en el PR #133, que sigue en borrador.
+Pasaron sintaxis de los Python, XML y JS modificados, estructura
+del CSV de accesos, referencias del manifiesto y `git diff --check`.
+Se corrigieron hallazgos de formato y lint del candidato con cambios que
+conservan las reglas ensayadas. Pasaron las 30 pruebas focalizadas de cálculo
+de Compromisos tras ese ajuste.
+Se mantiene la versión del manifiesto hasta preparar la entrega. Para este
+commit pasaron Lint, título, Gitleaks, versionado y selección de pruebas
+con los casos puros. Odoo en base efímera falló en la carrera F6
+`timing_conflict` y el control agregado falló por la misma causa.
+Los 76 casos focalizados de Odoo terminaron sin fallos ni errores antes
+de las carreras. En el conflicto, las dos confirmaciones concurrentes
+se guardaron. El asistente permite convertir una segunda confirmación
+con motivo en corrección, aunque se hubiese abierto antes de existir
+la primera constancia. El contrato espera una confirmación y un rechazo.
+Queda distinguir la confirmación inicial de una corrección explícita.
+El resultado se registró localmente. Conservar respaldo e historial al
+cerrar QA.
+
+## Avisos de cierre y emisión — 2026-12-07
+
+«Finalizar reparación» y el aviso «Antes de cerrar» comparten los pendientes
+de HH. Identifican el trabajo con un cronómetro activo o un ajuste que debe
+aprobar Supervisor. Se usan el cronómetro de la orden y «Revisar ajuste de
+HH» en Cierre. FEN y su asistente nombran la prueba de Rendimiento o Terreno
+que falta seleccionar, confirmar o aprobar. Se conservan el selector y los
+accesos a las revisiones existentes. Validación local aprobada. El paquete
+QA `close-release-safeguards/run.ps1` verifica recepción, cierre y emisión
+con las cuentas de Taller y Supervisor. El intento del 7 de diciembre autenticó
+por SSH y salió con código 3 antes de crear el respaldo o instalar los avisos.
+El diagnóstico confirmó el vencimiento de las 72 horas en PostgreSQL, Odoo y
+el proxy de QA. Coincide el registro de propiedad de la copia. El modo
+`run.ps1 -ResumeExpiredQA` comprueba las unidades originales y reutiliza la
+misma base y el filestore. El segundo intento recuperó QA con HTTP 200 y
+conservó el PID de STAGING. El ensayo asumía que la orden ya estaba confirmada
+antes de recibir la serie, pero la validación nativa puede devolver el aviso
+de stock en ese estado. El paquete restauró los archivos al fallar. Se
+corrigió el orden del ensayo para comprobar inicio bloqueado en borrador,
+validar la recepción y confirmar e iniciar con las acciones nativas.
+El lote corregido pasó recepción, cierre con cronómetro activo o ajuste
+pendiente, y emisión con Terreno pendiente. En el navegador integrado,
+Taller vio el aviso de WH/RO/00008 encima de las pestañas, abrió
+WH/IN/00007 y pulsó «Validar». El aviso desapareció, quedó la llegada
+acreditada y se pudo iniciar la reparación. Con el cronómetro de Motor
+activo, «Finalizar reparación» mostró el motivo y mantuvo la orden en curso.
+El cronómetro se dejó pausado. FEN/00002 mostró «Seleccione la prueba de
+Terreno» junto a los selectores existentes. El bloqueo de emisión como
+Supervisor y el de ajuste pendiente se verificaron en el lote remoto.
+#133 en borrador, sin publicar.
+
+## Pasada corta de Taller y revisión de indicadores — 2026-12-03
+
+El aviso de recepción comparte la regla que bloquea el inicio de una reparación
+externa sin llegada acreditada. En una orden nueva o confirmada muestra el
+paso pendiente encima de las pestañas. Si hay una recepción accesible, lleva a
+«Abrir recepción». La vista muestra el mismo acceso en el apartado habitual
+cuando corresponde. Con la validación acreditada desaparece el aviso.
+Validación local de sintaxis y transporte aprobada. El paquete
+`receipt-safeguard/run.ps1` prueba el bloqueo y el inicio bajo el rol Taller
+en QA 8075. Pendiente recibo y comprobación visual.
+
+Se actualizaron las dos pruebas locales para comprobar la tarjeta del
+cronómetro en cabecera y el total aprobado de la pestaña «Ajustes de horas».
+Pasaron sintaxis y comprobación de diferencias. El paquete focalizado
+`.tmp/redisenio-cronometro-cabecera/pasada-taller/run.ps1` deja una sola visita
+ficticia nueva sin promesa en QA 8075 y ejecuta el HOOT de esa pestaña y el
+HttpCase del cronómetro en otra base privada. La visita quedó Nueva como
+WH/RO/00006, con recepción WH/IN/00005 y sin promesa, verificado en el navegador.
+El primer lote se detuvo por una huella incorrecta de la descarga de audio.
+Se recuperó el paquete exacto desde Launchpad con la misma SHA-256 y se
+reutilizó la base. El HttpCase del cronómetro pasó. El HOOT mostró el total
+y el tramo correctos, pero falló al comparar saltos de línea. Se ajustó la
+aserción para exigir el mismo texto con espacios o saltos de línea. El paquete
+`pasada-taller/hoot-only.ps1` repitió solo ese HOOT y pasó. Recibos
+`pasada-taller/recuperacion-20261203-122225.txt` y
+`pasada-taller/hoot-20261203-122654.txt`. No se repitió el HttpCase aprobado
+ni se ejecutó la regresión integral. La base privada quedó detenida.
+
+Tarjeta para Taller: «Llegó el ROV QA-TALLER-SIN-PROMESA. Recíbelo en el
+taller, registra el tiempo del trabajo de motor y deja el equipo listo.
+El cliente no acordó una fecha y pasará a retirarlo después». Empezar en
+Centro de trabajo. Observar si la persona encuentra la visita, recepción,
+cronómetro y cierre. Anotar si necesitó ayuda y en qué paso. Un solo tramo
+cronometrado basta para el recorrido normal. El ajuste aprobado y el retiro
+se verifican con los casos ya guardados.
+
+Primera observación de Taller: encontró WH/RO/00006 desde Centro de trabajo,
+pero al llegar a la orden Nueva no supo por dónde empezar. Necesitó la
+indicación de abrir la recepción y validarla. Después validó el ingreso,
+inició la reparación, encontró el cronómetro y registró el tiempo de Motor.
+El bloqueo observado fue identificar el primer paso de recepción. En la
+comprobación posterior, la orden estaba En reparación y sin promesa. La
+tarjeta de Motor mostró «Sin iniciar» y 00:00:00 pese al tiempo que Taller
+reportó haber registrado. Queda confirmar si se guardó un tramo y observar
+cómo completa el cierre sin fecha prometida.
+
+Al pulsar «Finalizar reparación», Taller llegó a REV/00007. En el navegador
+se verificó que es la comprobación final en borrador de WH/RO/00006 y de
+la serie del ensayo. La orden avanzó a esa comprobación sin exigir una
+promesa. Taller volvió a la orden y completó el cierre. En QA 8075 se
+confirmó «Reparado», fecha prometida vacía, REV/00007 Aprobado y Confirmado,
+ficha final PDF adjunta y retiro sin acreditar. La fila del Motor sigue en
+«Sin iniciar» y 0,00 HH. El cierre sin promesa queda verificado y el registro
+de horas de esta visita sigue sin acreditarse.
+
+Paulo aprobó el patrón de REV/00007 para requisitos obligatorios: al intentar
+avanzar con la acción habitual, Odoo conserva el estado, enumera lo que falta
+y permite volver al punto donde se resuelve. Aplicar ese criterio a la
+recepción antes de iniciar una reparación y a los demás bloqueos acordados,
+reutilizando los controles existentes. Una fecha prometida vacía sigue siendo
+válida. La falta de HH observada se investiga por separado del cierre.
+
+Prioridad de uso: cartera y órdenes detenidas para decidir qué atender;
+HH por tarea para el trabajo registrado; reparaciones terminadas y unidades
+por hito para producción; primera aceptación y Pareto para calidad. Los
+días entre llegada y retiro miden permanencia en taller. Separar en la
+interpretación la espera del cliente de las HH. Compromisos solo con promesa.
+Ajustes de horas es control de excepciones. Retornos es seguimiento de casos
+relacionados; la tasa requiere 180 días de seguimiento acreditado. Compras y
+cumplimiento de proveedores pueden esperar. Cobertura y definiciones aún
+describe F3 como salida, Q2 como dictamen y Q3 como retrabajo clasificado;
+esos textos requieren alineación con el rediseño. Sin publicar cambios.
+
+## Qué falta para cerrar el ensayo y el PR #133 — 2026-12-03
+
+GitHub muestra el PR abierto y en borrador, sin conflictos, con CI verde
+para `237aaa2` sobre `5781709`. El rediseño probado en QA 8075 sigue local.
+El CI del PR no cubre esa copia ni sus actualizaciones incrementales.
+
+1. Alinear la prueba HOOT del tablero con «Ajustes de horas» y la prueba
+   del cronómetro con los controles actuales de la tarjeta. Ambas conservan
+   referencias a la interfaz anterior. Ejecutar primero las pruebas focalizadas.
+2. Completar una pasada corta de Taller desde Centro de trabajo en QA 8075.
+   Usar una visita ficticia habitual sin promesa. Observar si encuentra la
+   recepción, el trabajo activo y «Finalizar reparación» sin ayuda. Si hay
+   que comprobar una detención, hacerlo durante esa misma tarea con la
+   tarjeta final. El comportamiento de pausa y reanudación ya se probó en
+   8074. Para Supervisor basta verificar que encuentra la ficha emitida y
+   el resultado del ajuste en los casos ya guardados.
+3. Identificar el candidato completo con un commit, revisar el diff y
+   actualizar el PR borrador cuando se autorice publicar. Esperar el CI del
+   commit nuevo con el perfil de pruebas que seleccione el proyecto. Cerrar
+   la copia QA después de registrar la aceptación, con respaldo e historial.
+
+Ya hay evidencia de recepción, cierre técnico con PDF y retiro separados;
+ajuste de 100 a 75 min con bloqueo y aprobación; Pareto; retorno relacionado;
+rendimiento, terreno y liberación con ficha; inicio de fabricación tras
+recepción parcial sin Compras; y Compromisos y Plazo de reparación. No
+rehacer esos recorridos completos. El dictamen de retrabajo del ensayo
+anterior y el 40 % ya no son criterios del rediseño. Compromisos sigue
+opcional. La integración de detenciones con el cronómetro por operario de
+Fabricación no se acreditó en este ensayo; el flujo probado de Fabricación
+usa los controles nativos para iniciar la orden.
+
+## Ajustes de HH y ensayo de fechas — 2026-12-02
+
+La pestaña del tablero pasa a llamarse «Ajustes de horas». Presenta la
+duración total de los tramos con ajuste aprobado y su cantidad. El filtro
+sigue usando el primer cierre técnico. Compromisos sigue siendo opcional
+si se promete una fecha. Se aplicaron los dos archivos en QA 8075 con
+recibo `approved-hours/update-card-20261203-112507.txt`. El túnel devolvió
+HTTP 200 y ambos archivos servidos coincidieron por SHA-256. La captura de
+Paulo confirmó que «Ajustes de horas» muestra solo el total de 1 h 15 min
+y 1 tramo con ajuste aprobado. Tras reiniciar Windows, con Codex
+26.1123.13983.0 y el túnel de QA 8075 reconectado, se verificó directamente
+en el navegador integrado que la pestaña muestra solo esos dos valores.
+La consulta SSH de solo lectura del 3 de diciembre confirmó que el servidor
+vio la IP pública medida. En la ventana consultada registró un fallo de
+autenticación y dos accesos aceptados desde esa IP, sin bloqueos ni
+desbloqueos en los registros consultados. Quedó sin determinar la causa del
+corte ni si hubo otra IP antes de esa ventana.
+
+Corrección local de Retrabajo. Una aprobación de HH alimenta la tarjeta
+«Ajustes de HH aprobados» con la duración vigente de cada tramo. Una línea
+con ajuste aprobado y sin dictamen de retrabajo deja de aparecer como
+pendiente de clasificación. Los dictámenes históricos conservan sus métricas.
+Pasaron seis pruebas unitarias de Retrabajo y tramos, y el análisis de
+sintaxis Python, JavaScript y XML. El paquete local
+`.tmp/redisenio-cronometro-cabecera/kpi-ensayo/run.ps1` verifica las huellas
+de cuatro archivos. La ejecución en QA 8075 dejó el recibo
+`.tmp/redisenio-cronometro-cabecera/kpi-ensayo/update-card-20261202-133807.txt`
+con las tres verificaciones aprobadas y el PID de staging intacto.
+
+El tablero mostró 1 h 15 min y 1 tramo con ajuste aprobado. WH/RO/00003
+quedó lista el 2 de diciembre para una promesa del 4. Su fila «Reparación
+lista, A tiempo» conservó la hora de cierre después de validar el retiro
+WH/OUT/00002. Con la llegada efectiva del 30 de noviembre acreditada en
+WH/IN/00002, Plazo de reparación mostró 2 días calendario y cobertura de
+1 de 2 salidas. La otra salida sigue sin llegada acreditada. Se comprobó
+en el navegador de QA 8075 que el texto de Compromisos distingue el cierre
+técnico de reparaciones de la salida acreditada de equipos vendidos. La
+fila WH/RO/00003 sigue mostrando «Reparación lista» y «A tiempo». Recibo
+`.tmp/redisenio-cronometro-cabecera/commitment-copy/update-card-20261202-134701.txt`.
+PR #133 en borrador.
+
+## Verificación del tablero del ensayo — 2026-12-02
+
+En QA 8075, con Taller y «Todas las revisiones», Producción mostró 2
+reparaciones terminadas y 1 unidad fabricada, aceptada y liberada, en taller
+y sin salida al cliente. WH/MO/00002 quedó en progreso y no sumó una unidad.
+Con «Última vigente» esos hitos quedaron fuera porque los datos ficticios
+no tenían revisión de diseño acreditada. Calidad mostró 1/1 equipos nuevos
+aprobados al primer intento y 0/0 reparaciones evaluables. Retornos mostró
+1 vínculo relacionado dentro de 180 días, sin tasa por ahora.
+
+Se confirmó el diagnóstico ficticio REV/00004 de WH/RO/00003 con tres
+observaciones de Motor. El Pareto mostró Ruido anormal 2 (66,7 %) y Corrosión
+1 (33,3 %), con 100 % acumulado. Por visitas y categoría se vio 50 % para
+cada una. «Ver revisiones de origen» devolvió REV/00004 únicamente. Las
+tres observaciones sin diseño acreditado son visibles con «Todas».
+
+El tablero leyó 1,25 HH de WH/RO/00005, pero la pestaña Retrabajo todavía
+las etiquetó como pendientes de clasificación con la lógica anterior.
+Queda alinear esa vista con el ajuste de HH aprobado. En Compromisos no
+hubo casos evaluables sin promesas formalizadas en las órdenes de esta
+copia. En Plazo de reparación hubo una salida acreditada sin llegada
+acreditada para la misma visita, así que no se obtuvo una duración.
+Estas dos métricas quedan pendientes de un caso positivo en QA 8075.
+El ensayo no integró el PR #133 ni hizo un despliegue.
+
+## Ensayo conjunto del rediseño v4 — 2026-11-27
+
+Candidato de 95 pruebas nativas aprobadas. Preparador local validado en
+`.tmp/redisenio-v4-ensayo/prepare.ps1`, con el mismo archivo v4, base nueva,
+túnel local 8072 y datos ficticios para custodia, horas y detenciones, retorno,
+aceptación, ficha, hallazgos y recepción parcial sin Compras. Se verificó que
+el PR #133 está abierto y en borrador en `237aaa2`. Los cambios del rediseño
+siguen locales. El primer arranque se detuvo antes de crear la base porque
+el puerto remoto 8072 estaba ocupado. Se conservó el recibo. El preparador
+actual selecciona un puerto interno libre y conecta al túnel local 8072
+mediante un socket privado del intento. El segundo arranque creó la base
+`mc_rov_redesign_human_810b6549c7494b9bae582648603eb23f` con el v4 exacto,
+comprobó los permisos de las cuentas ficticias, devolvió HTTP 200 y verificó
+el PID de STAGING. Recibo `.tmp/redisenio-v4-ensayo/prepare-20261127-161116-810b6549.txt`.
+Taller inició sesión por `localhost:8072`. En el navegador se comprobó la
+orden WH/RO/00003 en estado Nuevo y el acceso «Abrir recepción» en la
+pestaña Recepción. La transferencia asociada es WH/IN/00002. La captura de
+Taller confirma la llegada acreditada en la orden y la validación de la
+recepción con la misma fecha y hora, 27 de noviembre a las 16:36. El paso
+de recepción queda aprobado. La segunda captura muestra que QA v4 Taller
+pasó de Confirmado a En reparación a las 16:37.
+
+El 30 de noviembre el puerto local 8072 dejó de responder. Se preparó
+`.tmp/redisenio-v4-ensayo/reconnect.ps1` para reconectar con SSH al socket
+privado del mismo intento. El usuario reconectó y recibió HTTP 200. En el
+navegador, Codex probó «Finalizar reparación» en WH/RO/00003 usando la
+sesión ficticia de Taller. Odoo exigió confirmar la comprobación final
+aprobada y la orden siguió En reparación. Bloqueo comprobado. Sigue el
+recorrido de Taller con REV/00004, en borrador, desde Revisiones.
+
+Paulo aprobó quitar la selección manual de Finalidad. En el candidato local,
+el ingreso crea un diagnóstico y el botón nativo «Finalizar reparación»
+abre la comprobación final si falta o está pendiente. El cierre acreditado
+usa la comprobación vigente aprobada. Un fallo conserva su historial y el
+siguiente intento se abre en un borrador nuevo. Sigue vigente el alcance
+del cierre acreditado para reparaciones de ROV con promesa o recepción.
+Pasaron 233 pruebas unitarias, Black y la comprobación XML. El paquete
+`.tmp/redisenio-cierre-nativo/run.ps1` ejecutó 44 de 44 casos nativos, con
+cero fallos y errores, en una base nueva aislada. Recibo
+`.tmp/redisenio-cierre-nativo/resultado-b3f59462b6084369b81e63b5c9a34938.txt`.
+Candidato SHA-256 `c096fdbca4002ac713b46e884d51a2f790442bc00503242437343dfc605c7059`.
+El preparador del nuevo ensayo exige ese recibo y usa el túnel local 8073.
+La copia v4 queda como evidencia del recorrido anterior con Finalidad manual.
+
+El 30 de noviembre quedó disponible la copia con cierre nativo. El recibo
+`.tmp/redisenio-cierre-nativo/prepare-20261130-104642-bf484f20.txt` confirma
+la huella aprobada, los permisos, HTTP 200 y el PID de STAGING. El usuario
+inició sesión como `mcqa.cierre.taller` y Codex ejecutó el recorrido con
+datos ficticios en el navegador. Validó la recepción WH/IN/00002 y abrió
+REV/00005 pulsando «Finalizar reparación» en WH/RO/00003. Odoo mostró
+«Comprobación final de reparación» y asignó el motivo de reensayo sin
+presentar Finalidad. La revisión quedó Confirmada y Aprobada. Al pulsar
+de nuevo «Finalizar reparación», la orden pasó a Reparado y quedó adjunta
+la ficha final PDF de 130 KB. El ensayo del cierre con permisos de Taller
+quedó verificado. El retiro físico es un paso separado de este ensayo.
+El PR #133 sigue abierto y en borrador en `237aaa2`; sin cambios remotos.
+
+Antes de probar el retiro, el tablero de Compromisos mostró WH/RO/00003
+«Reparación lista» a las 10:58:20 del 30 de noviembre, con promesa original
+del 3 de diciembre y resultado «A tiempo», 1 de 1 (100 %). En Inventario se
+preparó WH/OUT/00002 con origen WH/RO/00003. El selector de Reparación no
+ofreció la transferencia porque Inventario había reservado otra serie del
+mismo producto. En la copia se corrigió la reserva a ROV-V4-RECEPCION. Desde
+Recepción se vinculó la transferencia, se abrió con «Abrir salida» y se validó.
+WH/OUT/00002 quedó Realizado. Después, Compromisos siguió mostrando la hora
+de cierre 10:58:20, «Reparación lista» y F3 1 de 1 a tiempo (100 %).
+
+En WH/RO/00004, Taller tiene «Mi cronómetro» en Trabajos realizados, por
+tarea. Codex verificó inicio, pausa, reanudación y término en el navegador.
+El contador se movió y el total de HH quedó guardado. Se observó una
+diferencia al terminar: 00:00:57 en curso frente a 00:00:36 terminado.
+La consulta de solo lectura confirmó dos tramos guardados de 33 y 20 s,
+con una pausa de 8 s excluida, 53 s efectivos y ningún ajuste. El total decimal
+guardado, 0,01 HH, equivale a 36 s cuando la vista lo convierte en cronómetro.
+En marcha la vista parte de ese acumulado redondeado y suma el tramo activo
+según la hora del navegador. Se reprodujo localmente el salto 57→36 con el
+candidato anterior. La corrección local calcula los cronómetros con los segundos
+efectivos de servidor. La cabecera de Reparación muestra la tarea, su duración,
+el tiempo del técnico y el total cronometrado de la orden. Allí quedaron los
+controles de inicio, pausa, término y detención. Las HH decimales se conservan
+en su columna para el uso habitual.
+La prueba local confirma 53 s en curso y 53 s al terminar con los mismos
+tramos, incluida la exclusión de los 8 s de pausa. Pasaron las 234 pruebas
+unitarias y la comparación local de los valores de la cabecera y del listado.
+El 1 de diciembre, Taller verificó en la copia aislada del puerto 8074
+que tarea, tiempo personal y total mostraban 00:00:53. Al confirmar
+«Detener por bloqueo» por repuestos/materiales, los tres quedaron en 00:01:25.
+El historial registró 22 s de detención con causa, responsable y explicación.
+Al reanudar, los contadores siguieron desde el tiempo acumulado, excluyeron
+la detención y coincidieron en 00:01:33 al terminar el tramo. La pestaña
+Detenciones también ofrece «Reanudar» mientras existe un bloqueo.
+Para mejorar la visibilidad, la nueva vista local coloca el cronómetro a
+la derecha de la referencia de la orden, antes de los datos del cliente.
+Si el formulario se estrecha, el recuadro baja debajo de la referencia.
+«Mi tiempo» tiene el mayor tamaño y el estado aparece junto al título.
+La vista y la plantilla XML se validaron localmente y pasaron las 234
+pruebas unitarias. El candidato aislado del puerto 8075 respondió HTTP 200
+y confirmó 53 s en curso y al terminar para los tres contadores. Queda
+comprobar la disposición en el navegador antes del ensayo de ajuste de
+HH con Supervisor. PR #133 en borrador.
+
+El usuario aprobó la posición del cronómetro en QA. El refinamiento local
+le da borde completo y sombra suave, muestra «Motor / Reparación» y
+aclara el estado como «Mi trabajo terminado». El estado se refiere al
+último tramo del técnico en esa tarea. Queda ver este refinamiento en QA.
+Dos intentos de actualización cerraron SSH sin emitir recibo del comando.
+QA 8075 siguió respondiendo HTTP 200 por el túnel anterior. El instalador
+local guarda ahora el diagnóstico de SSH y deja una marca al abrir la
+sesión remota para distinguir dónde se interrumpe la ejecución.
+El siguiente intento autenticó e inició el comando, pero falló antes de
+reemplazar archivos. La carga Base64 conservaba retornos de carro de Windows.
+El preparador normaliza los saltos a LF y verifica en Bash la decodificación
+y las huellas de los tres archivos antes de repetir en QA.
+El siguiente intento aplicó los tres archivos y comprobó HTTP 200. Un retorno
+de carro añadido al final del script por PowerShell causó salida 127 y activó
+la restauración del código anterior. El preparador codifica ahora el script
+completo y comprueba que Bash recibe exactamente su SHA-256 aun con CRLF al
+final de la transmisión. El siguiente intento terminó con
+`QA_CARD_UPDATED=True`, HTTP 200 y el PID de STAGING intacto. En la orden
+WH/RO/00004 del puerto 8075 se verificó en el navegador la tarjeta a la derecha,
+«Motor / Reparación», «Mi trabajo terminado» y 00:00:53 en los tres contadores.
+Para comparar estilos se conservaron la posición y el contenido. La variante
+destacada está preparada localmente con un fondo más visible, mayor énfasis en
+«Mi tiempo», acción principal arriba a la derecha y estado abajo. La alternativa
+integrada en Odoo usa el mismo orden visual con separadores discretos.
+El usuario eligió la tarjeta destacada. La versión local centra el botón
+principal con el título, añade iconos a las acciones y muestra un selector
+«Cambiar trabajo» cuando hay varias tareas y el técnico tiene el cronómetro
+detenido. Queda comprobar el refinamiento en QA.
+El selector se consolidó en una sola acción secundaria. «Agregar trabajo»
+abre la pestaña Trabajos realizados cuando la orden está en curso y aún no
+tiene tareas. Con una o más, «Cambiar trabajo» permite elegir una existente
+o abrir la pestaña para agregar otra. La prueba local confirmó que elegir
+solo cambia la selección y que el trabajo en curso conserva el foco. El
+paquete de los tres recursos pasó la verificación de transporte y de
+huellas. En QA 8075, con Taller en WH/RO/00004, el menú mostró la única
+tarea existente y «Agregar trabajo», que abrió Trabajos realizados.
+Se agregó la línea ficticia «Umbilical / Reparación» y se eligió desde el
+menú. Quedó «Sin iniciar», con 00:00:00 en tarea y tiempo personal y
+00:00:53 de total de la orden. El botón directo para una orden sin tareas
+se verificó localmente y usa el mismo enlace a la pestaña.
+El refinamiento local siguiente conserva la tarjeta destacada. En escritorio
+alinea cronómetro y gestión de trabajo en la misma columna derecha, con igual
+ancho y altura, e iconos después del texto. En un recuadro estrecho los dos
+botones bajan juntos. El fondo toma los colores del tema de Odoo.
+QA 8075 recibió el ajuste y en escritorio se vieron los botones apilados,
+del mismo tamaño, con el icono del cronómetro a la derecha. A 390 px la
+primera versión conservó la columna y el menú no mostró su indicador.
+La corrección local añade una flecha explícita y una regla móvil de 575 px.
+Tras aplicar esa corrección, se midieron ambos botones en QA 8075:
+152,36 × 32,60 px en escritorio, con Play y flecha a la derecha. A 390 px
+ambos mantuvieron el tamaño, pero el CSS servido por Odoo omitió la
+declaración abreviada del grid móvil. Se preparó una corrección de la
+hoja de estilos con propiedades separadas. En QA 8075 a 390 px los botones
+quedaron en una fila y midieron 150,8 px de ancho cada uno. «Continuar
+trabajo» saltó a dos líneas y produjo alturas distintas (53,6 y 32,6 px).
+El último ajuste local estira ambos controles a la altura de la fila y
+reduce el relleno horizontal en móvil. Verificado en WH/RO/00004 de QA 8075:
+a 390 px ambos miden 150,80 × 32,60 px y comparten fila, con Play y flecha
+visibles a la derecha. En escritorio siguen apilados a la derecha y ambos
+miden 152,36 × 32,60 px. Se restauró el ancho normal del navegador. Sigue
+el ensayo de ajuste de HH con Supervisor.
+
+En el ensayo de WH/RO/00005, Taller vio 01:40:00 en los tres contadores.
+«Corregir HH» abrió el asistente, pero «Tramo» mostró «Sin resultados».
+La selección depende de `default_line_id`, que el cliente Odoo excluye
+al cargar los metadatos de la vista. El mecanismo debe cargar los tramos
+desde el registro del asistente. No se envió una solicitud ni se verificaron
+el bloqueo de Finalizar reparación o la aprobación de Supervisor.
+El ajuste local cambia el selector para leer las opciones del registro del
+asistente y volver a validar la opción elegida al enviar o aprobar. La
+prueba local de interfaz y la verificación de huellas pasaron. Se preparó
+un paquete para los tres archivos y la vista del asistente, con prueba de
+WH/RO/00005 bajo los permisos de Taller y Supervisor. En QA 8075, el
+ensayo del servidor confirmó que Taller solicitó el cambio de 100 a 75
+minutos, que Finalizar reparación se bloqueó durante la revisión y que
+Supervisor aprobó el ajuste dejando intacto el tramo original. La orden
+siguió En reparación. En el navegador, Taller vio 01:15:00 en los tres
+contadores y pudo elegir el tramo original en Corregir HH.
+El 2 de diciembre, Taller vio 01:15:00 e intentó Finalizar reparación.
+El navegador perdió la conexión y el puerto local 8075 dejó de responder.
+Tras reconectar la misma copia, Taller verificó que seguía En reparación
+y volvió a pulsar Finalizar reparación. WH/RO/00005 quedó Reparado y, tras
+recargar, conservó 01:15:00 en tiempo personal, tiempo de tarea y total.
+
+En el ensayo Q2 en QA 8075, Taller relacionó WH/RO/00002 con WH/RO/00001
+desde Recepción. Tras recargar, se verificaron el enlace a la orden anterior
+y el motivo ficticio «Prueba QA Q2: reapareció la falla del motor atendida
+en la reparación anterior.».
+
+En WH/MO/00001 de QA 8075, Taller confirmó rendimiento RND/00001 y terreno
+TRN/00001 para ROV-V4-FICHA. El ensayo con ambos roles comprobó que
+Taller no puede emitir y que Supervisor emite FEN/00001, guarda el PDF
+y registra la liberación sin salida de inventario. Se comprobó en el
+navegador la ficha Emitida y sus enlaces a la serie y a ambas pruebas.
+
+En QA 8075, Taller validó 1 de los 2 sellos de WH/IN/00003 desde
+Inventario con la referencia de solicitud externa. Odoo dejó la recepción
+Realizada y creó WH/IN/00004 para el saldo. En WH/MO/00002 el único sello
+requerido quedó Disponible. Taller eligió Más → Iniciar y, tras recargar,
+la fabricación quedó En progreso. El ensayo usó Inventario y Fabricación.
+
+## Q3 actualizado con main y CI aislado aprobado — 2026-11-24
+
+El [PR #133](https://github.com/amonpxh/mc_rov/pull/133) se actualizó a
+`237aaa2` sobre main `5781709` y conserva su estado de borrador.
+El [CI](https://github.com/amonpxh/mc_rov/actions/runs/45463535846)
+aprobó 1.732 casos nativos, 122 HOOT y las tres carreras de Q3.
+Se comprobó que se creó y retiró la misma base temporal. El resultado
+anterior de aceptación con Taller se conserva. Sigue Supervisor.
+Sin integración ni despliegue.
+
+El 26 de noviembre se restableció el túnel de la copia aislada y se comprobó
+HTTP 200 en el acceso de Odoo. Quedan pendientes el dictamen de Supervisor
+para ROV-Q3-01 y la comprobación de 2 de 5 HH (40 %) en el tablero.
+La captura del ensayo muestra WH/RO/00001 «En reparación», con ambas líneas
+«Sin clasificar». El estado observado difiere del reportado por Taller. Antes
+de continuar con Supervisor, verificar la serie y la copia del ensayo y localizar
+la propuesta guardada. La captura también levantó una revisión de los controles
+de Reparación, en particular la duplicidad visual de compromisos y el uso de
+«Fecha de entrega real» como fecha de cierre cuando el campo está vacío.
+
+Propuesta de rediseño para revisar antes de retomar el ensayo: reutilizar los
+cierres nativos de Reparación y Fabricación para F4/F5; guiar aceptación y
+liberación por unidad; agrupar llegada y retorno en Recepción; presentar una
+sola sección de promesa y medir cuándo queda listo, separado de la salida;
+mostrar tipo de trabajo y HH juntos en Cierre. Mostrar acciones por rol y
+etapa y distinguir requisitos, excepciones e información. Paulo confirmó que
+«Finalizar reparación» debe acreditar «Listo para entregar», con pruebas y
+documentación completas, y alimentar F3 y F4. Pendiente precisar los documentos
+exigibles en cada tipo de visita antes de aplicar el bloqueo de cierre.
+
+Primer ajuste local del rediseño: llegada y retorno se consultan y registran en
+Recepción. Cierre muestra HH de solo lectura y «Tipo de trabajo» en la línea.
+Ventas y Reparación abren compromisos desde una sola entrada con la acción
+de registro dentro del historial para el rol autorizado. Falta validar en Odoo.
+Diseño F5 acordado: Taller prepara el borrador y registra las pruebas.
+Supervisor usa una sola acción, «Emitir ficha y liberar», en lugar del paso
+separado de liberación. Odoo comprueba las pruebas vigentes y los requisitos de
+entrega aplicables antes de emitir el PDF y registrar la liberación. El diseño
+no requiere casillas de liberación. Se retiró el prototipo local de casilla en
+Calidad. La unión de emisión y liberación está pendiente de implementación.
+Diseño Q1 acordado: reutilizar
+«Confirmar» para registrar el resultado y automatizar el historial de intentos.
+Retirar los botones independientes de inicio y fallo y las casillas de corrección
+y reensayo. Reutilizar los selectores de Rendimiento y Terreno bajo «Elegir
+pruebas» solo si hay varios borradores elegibles. Pendiente de implementación.
+Para entradas y salidas se acordó reutilizar las fechas de validación de
+Inventario cuando coincidan con el movimiento físico. Corregir con motivo si
+difieren y pedir vínculo solo cuando falte identificar el movimiento. Para
+solo diagnóstico se propone reutilizar resultado, hallazgos y observaciones
+de la revisión confirmada, sin campos obligatorios de conclusión y recomendación.
+
+Auditoría de controles KPI en el candidato `237aaa2`: 32 botones de acción y
+seis apariciones de casillas en formularios operativos, más nueve botones de
+salida de diálogos y los controles de consulta del tablero. Prioridades:
+automatizar Q1 y las fechas de movimientos vinculados; consolidar compromisos,
+confirmaciones de diálogos y eventos contextuales; conservar los dictámenes
+humanos de Calidad y Supervisor. La auditoría no cambió los flujos.
+
+F2: el cronómetro nativo de Fabricación opera por orden de trabajo y operario.
+Reparación estándar cambia de estado y las HH actuales son manuales por línea.
+Propuesta: reutilizar un registro de tiempo por técnico y trabajo, integrando
+«Detener por bloqueo» con F2 en la misma acción. Las pausas normales solo
+afectan al tiempo trabajado. Queda verificar si Partes de horas está instalado
+y puede alimentar las líneas existentes sin duplicar el registro.
+
+Diseño de HH acordado: mostrar siempre el trabajo activo, su estado y el tiempo
+transcurrido, con un control visible de Comenzar/Pausar/Reanudar y la opción de
+terminar. Distinguir mi tiempo acumulado en la tarea del total de HH de la orden.
+Al cambiar de trabajo con un cronómetro activo, mostrar qué trabajo sigue
+corriendo y permitir pausarlo desde el aviso. Cada tramo tiene un solo valor
+efectivo. Si se corrige, conservar el valor original, autor, fecha y motivo. Si
+faltó cronometrar, permitir un tramo manual sin superposición para ese técnico.
+Pendiente de implementación y ensayo con Taller.
+
+Diseño F3 acordado: el cliente retira el equipo. Comparar la promesa de
+disponibilidad con el cierre técnico y usar Inventario para el retiro. Usar
+el campo nativo de Ventas cuando hay pedido vinculado, o una fecha en Reparación
+cuando no lo hay. Si la promesa firme cambia, pedir el motivo al guardar y
+conservar el historial; dejar vacía la fecha si no se acordó y mostrar esos casos
+aparte del porcentaje. Mostrar avisos de vencimiento para compromisos abiertos.
+Sin botones ni casillas nuevos en la orden. Pendiente de implementación.
+
+Custodia F6: validar la recepción de un ROV externo antes de iniciar la
+intervención y validar la salida cuando el cliente lo retira. En Reparación,
+mostrar los estados pendientes y abrir las transferencias nativas en un
+diálogo con su botón «Validar» y los permisos de Inventario. El
+cierre técnico puede preceder al retiro. En Fabricación, revisar primero los
+accesos y dependencias de la ruta nativa antes de agregar un aviso o enlace.
+
+Diseño Q2 acordado: una sola acción de Taller, «Relacionar con reparación
+anterior», en la visita nueva. Taller elige la reparación de la misma serie y
+registra el fundamento. Preservar el enlace a ambas visitas y el autor. Sin
+confirmación de Supervisor ni casillas. Una visita sin evidencia de relación
+sigue el flujo normal. Pendiente de implementación.
+
+Revisión de Q3 del 27 de noviembre: sacar del recorrido inicial la clasificación
+de HH por Previsto, Adicional o Retrabajo. Priorizar las HH por tarea del
+cronómetro. Si Taller corrige un tramo o carga uno omitido, conservar la
+evidencia y mostrar a Supervisor la diferencia y el motivo. Supervisor puede
+aprobar el ajuste o corregirlo dejando constancia. Un ajuste pendiente bloquea
+«Finalizar reparación» e indica la tarea afectada. Sustituir el ensayo anterior
+del porcentaje de retrabajo por el recorrido de ajuste y aprobación de HH.
+Diseño pendiente de implementación. El PR #133 sigue en borrador.
+
+Q4 revisado: reutilizar Hallazgos y Confirmar. Severidad es un dato anterior
+a los KPI, con «Requiere atención» por defecto. No añadir botones ni casillas.
+Pedir motivo solo al corregir o retirar evidencia confirmada. F4 conserva la
+captura automática del primer cierre con «Finalizar reparación».
+
+
 # Estado vigente del proyecto
+
+## Candidato local del rediseño — 27 de noviembre de 2026
+
+Cambios locales sobre `237aaa2`: aceptación desde la revisión y selección
+contextual de pruebas, emisión y liberación de equipo nuevo en una acción,
+relación Q2 por Taller, cronómetro de Reparación con ajuste y aprobación de HH,
+pausa por bloqueo F2, acceso en diálogo a transferencias de custodia y F3 desde
+el cierre acreditado. No se cambió Severidad. El motivo de reprogramación está
+en un campo que aparece al editar una promesa firme. Falta comprobar su
+comportamiento en el cliente de Odoo y revisar si conviene usar un diálogo.
+
+El cierre con pruebas y ficha se aplica a reparaciones ROV con promesa o
+recepción acreditada. Las visitas de solo diagnóstico con recepción acreditada
+requieren confirmar su revisión. Las visitas históricas quedan con su
+evidencia original. Queda validar ese alcance con ambos roles. Fabricación
+conserva su cronómetro nativo. Falta verificar la vinculación de las pausas F2
+con el operario activo de Puesto de trabajo y los accesos según la ruta.
+
+El [guion del ensayo](runbooks/aceptacion-operativa-rov.md) reemplaza en el nuevo
+candidato el caso de 40 % por ajuste y aprobación de HH. El entorno local no
+tiene Odoo 19 Enterprise. Las pruebas nativas, navegador, concurrencia y ensayo
+humano requieren una base aislada con el candidato completo. #133 permanece en
+borrador en GitHub. Cambios sin publicar, integrar ni desplegar.
+
+Primera validación aislada: el paquete original falló al instalar la vista de
+Ventas porque el formulario nativo del servidor no tiene el contenedor
+`commitment_date_div`. Se corrigió la herencia para usar el campo nativo
+`commitment_date`. Los 95 casos del lote aún no se han ejecutado. Se conserva el
+recibo original y el segundo intento usa un paquete separado.
+El segundo intento cargó el módulo completo. El proceso de pruebas se detuvo
+porque el puerto 8071 estaba ocupado. El tercer lanzador conserva el mismo
+paquete, aísla la red del proceso de pruebas y pide un puerto libre al sistema.
+El tercer intento ejecutó los 95 casos: 93 pasaron y dos terminaron con error.
+En emisión, el tipo de informe ocultaba el traductor al tratar un PDF vacío.
+En custodia, el caso cerraba la orden en la misma escritura que fijaba el tipo
+de intervención, antes de que el validador pudiera leerlo. Se corrigieron los
+dos puntos.
+
+El cuarto intento ejecutó los 95 casos por nombre, con cero fallos y cero
+errores. Recibo `.tmp/redisenio-native-v4/resultado.txt`, candidato SHA-256
+`1ec3458bf6f3d1960e516d41ed0f3a0647c014ec5584fcbc5ab252dd0a01d717`,
+base aislada `/var/tmp/mc-rov-redesign-uat-PlWgIH`. El marcador de éxito se
+emitió después de detener el PostgreSQL privado y verificar el PID de STAGING.
+El transporte terminó después con código 127. Se comprobó localmente que
+PowerShell 5.1 agrega CRLF al final del texto enviado y se agregó una salida
+explícita a Bash antes de ese final. Se conserva el recibo original. El
+siguiente paso es preparar la base operativa del mismo candidato para el
+ensayo conjunto de Taller y Supervisor.
 
 Actualizado el 24 de noviembre de 2026. Las entradas bajo «Historial» conservan el contexto de entregas anteriores.
 

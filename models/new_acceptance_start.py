@@ -13,6 +13,8 @@ from odoo.tools import SQL
 
 _CAPTURE = object()
 _CAPTURE_KEY = "mc_new_acceptance_capability"
+_AUTOMATIC_KEY = "mc_new_acceptance_automatic"
+_AUTOMATIC = object()
 
 
 def _check_capability(records):
@@ -182,6 +184,32 @@ class NewAcceptanceService(models.AbstractModel):
                 )
 
     @api.model
+    def _start_automatic_attempt(self, production, lot, rnd, trn):
+        return self.with_context(**{_AUTOMATIC_KEY: _AUTOMATIC}).start_attempt(
+            production.id, lot.id, rnd.id, trn.id
+        )
+
+    @api.model
+    def _unused_draft_protocols(self, lot):
+        """Busca pruebas del equipo que no fueron parte de un intento anterior."""
+        drafts = self.env["mc.rov.revision"].search(
+            [
+                ("lot_id", "=", lot.id),
+                ("tipo", "in", ["rendimiento", "terreno"]),
+                ("estado", "=", "borrador"),
+                ("documento_emitido", "=", False),
+                ("repair_id", "=", False),
+            ]
+        )
+        used = (
+            self.env["mc.rov.new.acceptance.attempt"]
+            .sudo()
+            .search(["|", ("rnd_id", "in", drafts.ids), ("trn_id", "in", drafts.ids)])
+        )
+        used_ids = set(used.rnd_id.ids + used.trn_id.ids)
+        return drafts.filtered(lambda row: row.id not in used_ids)
+
+    @api.model
     def start_attempt(self, production_id, lot_id, rnd_id, trn_id):
         # Keep authorization, identity resolution and capture in one atomic boundary.
         # pylint: disable=too-many-locals
@@ -254,7 +282,10 @@ class NewAcceptanceService(models.AbstractModel):
                     "state": "pending",
                     "started_at": fields.Datetime.now(),
                     "actor_id": self.env.uid,
-                    "requirements_snapshot": {"configuration": configuration},
+                    "requirements_snapshot": {
+                        "configuration": configuration,
+                        "automatic": self.env.context.get(_AUTOMATIC_KEY) is _AUTOMATIC,
+                    },
                     "configuration_digest": digest,
                 }
             )
@@ -266,7 +297,7 @@ class NewAcceptanceRevision(models.Model):
 
     _inherit = "mc.rov.revision"
 
-    def _new_acceptance_followed(self):
+    def _read_new_acceptance_attempts(self):
         self.check_access("write")
         attempts = (
             self.env["mc.rov.new.acceptance.attempt"]
@@ -275,6 +306,10 @@ class NewAcceptanceRevision(models.Model):
         )
         if any(row.company_id.id not in self.env.companies.ids for row in attempts):
             raise AccessError(_("La aceptación no pertenece a una empresa activa autorizada."))
+        return attempts
+
+    def _new_acceptance_followed(self):
+        attempts = self._read_new_acceptance_attempts()
         episodes = attempts.episode_id
         _lock_rows(self.env, "mrp_production", episodes.production_id.ids)
         _lock_rows(self.env, "stock_lot", episodes.lot_id.ids)

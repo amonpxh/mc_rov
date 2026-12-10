@@ -9,13 +9,12 @@ from .production_kpi_metrics import local_day, period_bounds
 
 
 _RETURN_CAPTURE = object()
-SUPERVISOR_GROUP = "mc_rov.group_repair_return_supervisor"
 VERDICTS = [("confirmed", "Relacionada con la reparación"), ("unrelated", "Otra causa")]
 RELATIONS = [("pending", "Dictamen pendiente"), *VERDICTS]
 
 
 class RepairReturn(models.Model):
-    """Evidencia privada de vínculo y dictamen, con autores independientes."""
+    """Conserva el motivo del retorno y las decisiones históricas de cada visita."""
 
     _name = "mc.rov.repair.return"
     _description = "Retorno documentado de ROV"
@@ -68,12 +67,10 @@ class RepairReturn(models.Model):
     def _unlink_except_uninstall(self):
         raise AccessError(_("El historial de retornos se conserva."))
 
-    def _check_operator(self, returned, *, decide=False):
+    def _check_operator(self, returned):
         returned.ensure_one()
         user = self.env.user
-        if user.share or not user.has_group(
-            SUPERVISOR_GROUP if decide else "stock.group_stock_user"
-        ):
+        if user.share or not user.has_group("stock.group_stock_user"):
             raise AccessError(
                 _("Se requiere el permiso correspondiente para registrar el retorno.")
             )
@@ -85,8 +82,13 @@ class RepairReturn(models.Model):
     def _entry_for(self, returned):
         return self.sudo().search([("return_id", "=", returned.id)], limit=1)
 
-    def _link(self, returned, original):
+    def _link(self, returned, original, reason):
         self._check_operator(returned)
+        reason = (reason or "").strip()
+        if not reason:
+            raise UserError(_("Indique el motivo que relaciona ambas reparaciones."))
+        if not original:
+            raise UserError(_("Seleccione la reparación anterior."))
         original.ensure_one()
         original.check_access("read")
         lock_source(returned)
@@ -102,12 +104,24 @@ class RepairReturn(models.Model):
             raise UserError(_("Seleccione una reparación anterior de la misma serie y empresa."))
         entry = self._entry_for(returned)
         if entry:
-            if entry.original_id.id != original.id or not self._can_read_entry(entry):
-                raise UserError(_("La visita ya cuenta con un vínculo de retorno."))
-            return
+            if not self._can_read_entry(entry):
+                raise AccessError(_("Se requiere acceso a ambas visitas y a su evidencia."))
+            if entry.original_id.id != original.id or (
+                entry.relation != "pending"
+                and (entry.relation != "confirmed" or entry.reason != reason)
+            ):
+                raise UserError(_("La visita ya tiene una relación de retorno registrada."))
+            if entry.relation == "confirmed":
+                return
         arrival = (
             self.env["mc.rov.repair.arrival"].sudo().search([("repair_id", "=", returned.id)])
         )
+        wizard_model = self.env["mc.rov.repair.arrival.wizard"]
+        if not arrival and wizard_model._native_arrival_date(returned):
+            wizard_model.create(
+                {"repair_id": returned.id, "picking_id": returned.picking_id.id}
+            ).action_apply()
+            arrival = arrival.search([("repair_id", "=", returned.id)])
         if (
             not arrival
             or arrival.lot_id.id != lot.id
@@ -119,18 +133,22 @@ class RepairReturn(models.Model):
             ._departure_events(returned.company_id.ids, [original.id])
             .get(original.id, [])
         )
-        if len(dispatches) != 1:
-            raise UserError(_("La visita original requiere una sola salida vigente y accesible."))
-        dispatch = dispatches[0]
-        reversed_order = (
-            dispatch.effective_at > arrival.arrived_at
-            if dispatch.effective_at
-            else dispatch.effective_date > local_day(arrival.arrived_at)
-        )
-        if reversed_order:
-            raise UserError(_("La llegada del retorno debe ser posterior a la salida original."))
+        dispatch = self._single_original_departure(dispatches, arrival)
+        decision = {
+            "relation": "confirmed",
+            "reason": reason,
+            "decided_by": self.env.uid,
+            "decided_at": fields.Datetime.now(),
+        }
+        if entry:
+            # Un vínculo pendiente anterior se confirma sin reescribir su evidencia.
+            if entry.arrival_id != arrival or entry.dispatch_id != dispatch:
+                raise UserError(_("La llegada o la salida del vínculo ya no está vigente."))
+            entry.with_env(self.env)._capture().write(decision)
+            return
         self._capture().create(
             {
+                **decision,
                 "return_id": returned.id,
                 "original_id": original.id,
                 "company_id": returned.company_id.id,
@@ -140,6 +158,21 @@ class RepairReturn(models.Model):
                 "linked_by": self.env.uid,
             }
         )
+
+    @staticmethod
+    def _single_original_departure(dispatches, arrival):
+        if len(dispatches) != 1:
+            raise UserError(_("La visita original requiere una sola salida vigente y accesible."))
+        dispatch = dispatches[0]
+        arrived_at = arrival._effective_arrival()
+        reversed_order = (
+            dispatch.effective_at > arrived_at
+            if dispatch.effective_at
+            else dispatch.effective_date > local_day(arrived_at)
+        )
+        if reversed_order:
+            raise UserError(_("La llegada del retorno debe ser posterior a la salida original."))
+        return dispatch
 
     def _can_read_entry(self, entry):
         original = entry.original_id.with_env(self.env)
@@ -155,39 +188,6 @@ class RepairReturn(models.Model):
             .has_access("read")
             and original.lot_id == returned.lot_id == lot
             and original.company_id == returned.company_id
-        )
-
-    def _decide(self, returned, relation, reason):
-        self._check_operator(returned, decide=True)
-        lock_source(returned)
-        entry = self._entry_for(returned)
-        if not entry or not self._can_read_entry(entry):
-            raise AccessError(_("Se requiere acceso a ambas visitas y a su evidencia."))
-        reason = (reason or "").strip()
-        if relation not in dict(VERDICTS) or not reason:
-            raise UserError(_("Indique el resultado y el fundamento del dictamen."))
-        if (
-            entry.relation == relation
-            and entry.reason == reason
-            and entry.decided_by.id == self.env.uid
-        ):
-            return
-        if entry.relation != "pending":
-            raise UserError(_("La visita ya tiene un dictamen registrado."))
-        departures = self.env["mc.rov.repair.lead.time.kpi"]._departure_events(
-            returned.company_id.ids, [entry.original_id.id]
-        )
-        if returned.state == "cancel" or departures.get(entry.original_id.id) != [
-            entry.dispatch_id
-        ]:
-            raise UserError(_("La visita o la constancia original dejaron de estar vigentes."))
-        entry.with_env(self.env)._capture().write(
-            {
-                "relation": relation,
-                "reason": reason,
-                "decided_by": self.env.uid,
-                "decided_at": fields.Datetime.now(),
-            }
         )
 
     @api.model
@@ -211,7 +211,7 @@ class RepairReturn(models.Model):
         departures = {}
         events = []
         for entry in entries:
-            returned_on = local_day(entry.arrival_id.arrived_at)
+            returned_on = local_day(entry.arrival_id._effective_arrival())
             if (
                 (start and returned_on < start)
                 or returned_on > cutoff
@@ -243,12 +243,12 @@ class RepairOrderReturn(models.Model):
     _inherit = "repair.order"
 
     mc_return_relation = fields.Selection(
-        RELATIONS, compute="_compute_mc_return", string="Dictamen de retorno"
+        RELATIONS, compute="_compute_mc_return", string="Relación de retorno"
     )
     mc_return_original_id = fields.Many2one(
         "repair.order", compute="_compute_mc_return", string="Reparación anterior"
     )
-    mc_return_reason = fields.Text(compute="_compute_mc_return", string="Fundamento del dictamen")
+    mc_return_reason = fields.Text(compute="_compute_mc_return", string="Motivo de la relación")
 
     @api.depends_context("uid", "company")
     def _compute_mc_return(self):
@@ -261,19 +261,18 @@ class RepairOrderReturn(models.Model):
             repair.mc_return_original_id = entry.original_id.id if entry else False
             repair.mc_return_reason = entry.reason if entry else False
 
-    def _open_mc_return(self, *, decide=False):
-        self.env["mc.rov.repair.return"]._check_operator(self, decide=decide)
+    def action_mc_link_return(self):
+        ledger = self.env["mc.rov.repair.return"]
+        ledger._check_operator(self)
+        context = {"default_return_id": self.id}
+        entry = ledger._entry_for(self)
+        if entry and entry.relation == "pending" and ledger._can_read_entry(entry):
+            context["default_original_id"] = entry.original_id.id
         return {
             "type": "ir.actions.act_window",
             "res_model": "mc.rov.repair.return.wizard",
-            "name": _("Dictaminar retorno") if decide else _("Vincular retorno"),
+            "name": _("Relacionar con reparación anterior"),
             "views": [(self.env.ref("mc_rov.view_repair_return_wizard").id, "form")],
             "target": "new",
-            "context": {"default_return_id": self.id, "default_decide": decide},
+            "context": context,
         }
-
-    def action_mc_link_return(self):
-        return self._open_mc_return()
-
-    def action_mc_decide_return(self):
-        return self._open_mc_return(decide=True)

@@ -11,6 +11,7 @@
                 <group>
                     <field name="repair_id" invisible="not repair_id" force_save="1"/>
                     <field name="production_id" invisible="not production_id" force_save="1"/>
+                    <field name="work_line_id" invisible="not work_line_id" force_save="1"/>
                     <field name="cause" invisible="decision != 'start'" required="decision == 'start'"/>
                     <field name="responsible_employee_id" invisible="decision != 'start'" required="decision == 'start'"
                            domain="[('company_id', '=', company_id)]"
@@ -36,14 +37,16 @@
         <field name="inherit_id" ref="repair.view_repair_order_form"/>
         <field name="priority">90</field>
         <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <field name="mc_detention_can_start" invisible="1"/>
+                <field name="mc_detention_can_finish" invisible="1"/>
+                <button name="action_open_detention_start" type="object" string="Detener por bloqueo"
+                        invisible="not mc_detention_can_start" class="btn-secondary"/>
+                <button name="action_open_detention_finish" type="object" string="Reanudar trabajo"
+                        invisible="not mc_detention_can_finish" class="btn-secondary"/>
+            </xpath>
             <xpath expr="//sheet/notebook" position="inside">
                 <page name="mc_detentions" string="Detenciones" groups="base.group_user">
-                    <field name="mc_detention_can_start" invisible="1"/>
-                    <field name="mc_detention_can_finish" invisible="1"/>
-                    <button name="action_open_detention_start" type="object" string="Registrar detención"
-                            invisible="not mc_detention_can_start" class="btn-secondary"/>
-                    <button name="action_open_detention_finish" type="object" string="Registrar reanudación"
-                            invisible="not mc_detention_can_finish" class="btn-secondary"/>
                     <field name="mc_detention_history_html" nolabel="1"/>
                 </page>
             </xpath>
@@ -55,14 +58,16 @@
         <field name="inherit_id" ref="mrp.mrp_production_form_view"/>
         <field name="priority">90</field>
         <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <field name="mc_detention_can_start" invisible="1"/>
+                <field name="mc_detention_can_finish" invisible="1"/>
+                <button name="action_open_detention_start" type="object" string="Detener por bloqueo"
+                        invisible="not mc_detention_can_start" class="btn-secondary"/>
+                <button name="action_open_detention_finish" type="object" string="Reanudar trabajo"
+                        invisible="not mc_detention_can_finish" class="btn-secondary"/>
+            </xpath>
             <xpath expr="//sheet/notebook" position="inside">
                 <page name="mc_detentions" string="Detenciones" groups="base.group_user">
-                    <field name="mc_detention_can_start" invisible="1"/>
-                    <field name="mc_detention_can_finish" invisible="1"/>
-                    <button name="action_open_detention_start" type="object" string="Registrar detención"
-                            invisible="not mc_detention_can_start" class="btn-secondary"/>
-                    <button name="action_open_detention_finish" type="object" string="Registrar reanudación"
-                            invisible="not mc_detention_can_finish" class="btn-secondary"/>
                     <field name="mc_detention_history_html" nolabel="1"/>
                 </page>
             </xpath>

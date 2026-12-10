@@ -1,10 +1,13 @@
 """Hechos reales e inmutables para volumen y observaciones, con políticas apagadas."""
 
-from odoo import Command
+from unittest.mock import patch
+
+from odoo import Command, fields
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import tagged
 from odoo.tests.common import new_test_user
 
+from ..models.customer_commitment import _CAPTURE, _KEY
 from .acceptance_activity_common import AcceptanceActivityCommon
 
 
@@ -58,6 +61,105 @@ class TestProductionKPICapture(AcceptanceActivityCommon):
             }
         )
         return revision, finding
+
+    def _promise_for_close(self, order):
+        self.env["mc.rov.customer.commitment"].sudo().with_context(**{_KEY: _CAPTURE}).create(
+            {
+                "repair_id": order.id,
+                "product_id": order.product_id.id,
+                "lot_ids": [Command.set(order.lot_id.ids)],
+                "company_id": order.company_id.id,
+                "quantity": 1,
+                "promised_date": fields.Date.today(),
+                "agreed_at": fields.Datetime.now(),
+                "evidence": "Compromiso ficticio de este ensayo",
+                "actor_id": self.env.uid,
+            }
+        )
+
+    def _approve_for_close(self, order):
+        order.action_validate()
+        order.action_repair_start()
+        action = order.action_repair_done()
+        revision = self.env["mc.rov.revision"].browse(action["res_id"])
+        revision.responsable_id = self.empleado
+        self._corrida_completa(revision)
+        self._responder_todo(revision)
+        self._responder_sellos(revision)
+        revision.action_confirmar()
+        return revision
+
+    def test_promised_close_requires_approved_final_and_cannot_bypass_native_action(self):
+        order = self._repair()
+        self._promise_for_close(order)
+        order.action_validate()
+        order.action_repair_start()
+        diagnostic = order.revision_ids.ensure_one()
+        self.assertEqual(diagnostic.mc_acceptance_purpose, "diagnostic")
+        diagnostic.responsable_id = self.empleado
+        self._corrida_completa(diagnostic)
+        self._responder_todo(diagnostic)
+        self._responder_sellos(diagnostic)
+        diagnostic.action_confirmar()
+        action = order.action_repair_done()
+        self.assertEqual(action["res_model"], "mc.rov.revision")
+        final = self.env["mc.rov.revision"].browse(action["res_id"])
+        self.assertEqual(final.repair_id, order)
+        self.assertEqual(final.lot_id, order.lot_id)
+        self.assertEqual((final.mc_acceptance_purpose, final.motivo), ("final", "retest"))
+        self.assertEqual(final.estado, "borrador")
+        self.assertNotEqual(final, diagnostic)
+        self.assertFalse(final._acceptance_attempts())
+        self.assertEqual(order.action_repair_done()["res_id"], final.id)
+        with self.assertRaises(UserError), self.env.cr.savepoint():
+            order.write({"state": "done"})
+        self.assertEqual(order.state, "under_repair")
+        self.assertFalse(self._events("repair_done", repair_id=order.id))
+
+    def test_failed_final_opens_new_revision_and_keeps_first_attempt(self):
+        order = self._repair()
+        self._promise_for_close(order)
+        order.action_validate()
+        order.action_repair_start()
+        action = order.action_repair_done()
+        failed = self.env["mc.rov.revision"].browse(action["res_id"])
+        failed.responsable_id = self.empleado
+        self._corrida_completa(failed)
+        self._responder_todo(failed, "no_ok")
+        self._responder_sellos(failed)
+        failed.action_confirmar()
+        attempt = failed._acceptance_attempts().ensure_one()
+        self.assertEqual(attempt.verdict_snapshot, "rechazado")
+        retry = order.action_repair_done()
+        self.assertNotEqual(retry["res_id"], failed.id)
+        self.assertEqual(order.action_repair_done()["res_id"], retry["res_id"])
+        self.assertEqual(failed._acceptance_attempts(), attempt)
+        self.assertEqual(order.state, "under_repair")
+
+    def test_promised_close_requires_pdf_and_seals_it_once(self):
+        order = self._repair()
+        self._promise_for_close(order)
+        revision = self._approve_for_close(order)
+        reports = type(self.env["ir.actions.report"])
+        with (
+            patch.object(reports, "_render_qweb_pdf", return_value=(b"", "pdf")),
+            self.assertRaises(UserError),
+        ):
+            order.action_repair_done()
+        self.assertNotEqual(order.state, "done")
+        self.assertFalse(self._events("repair_done", repair_id=order.id))
+        with patch.object(
+            reports, "_render_qweb_pdf", return_value=(b"%PDF-1.4 ficha QA", "pdf")
+        ) as render:
+            order.action_repair_done()
+            order.action_repair_done()
+        render.assert_called_once_with("mc_rov.action_report_ficha", revision.ids)
+        event = self._events("repair_done", repair_id=order.id).ensure_one()
+        self.assertTrue(event.payload["ready_for_delivery"])
+        self.assertEqual(event.payload["ficha_revision_id"], revision.id)
+        attachment = self.env["ir.attachment"].browse(event.payload["ficha_attachment_id"])
+        self.assertEqual(attachment.raw, b"%PDF-1.4 ficha QA")
+        self.assertEqual((attachment.res_model, attachment.res_id), ("repair.order", order.id))
 
     def test_native_repair_closure_records_first_event(self):
         order = self._repair()

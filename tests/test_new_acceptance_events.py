@@ -57,18 +57,26 @@ class TestNewAcceptanceEvents(AcceptanceActivityCommon):
     def _result(self, unit):
         return self._attempts(unit[1])
 
-    def test_native_unselected_performance_confirms_normally(self):
+    def test_native_performance_links_only_eligible_pair(self):
         unit = self._unit()
-        self._complete(unit[2])
+        self._complete(unit[2] | unit[3])
+        (unit[2] | unit[3]).write(
+            {"mc_correction_required": "unknown", "mc_retest_required": "unknown"}
+        )
         unit[2].action_confirmar()
         self.assertEqual(unit[2].resultado, "aprobado")
-        self.assertFalse(self._attempts(unit[1]))
+        self.assertEqual(self._result(unit).state, "pending")
+        self.assertEqual(self._result(unit).trn_id, unit[3])
+        unit[3].action_confirmar()
+        self.assertEqual(self._result(unit).first_pass_snapshot, "passed")
 
-    def test_native_unselected_field_confirms_normally(self):
+    def test_native_confirmation_requires_selection_for_ambiguous_pair(self):
         unit = self._unit()
         self._complete(unit[3])
-        unit[3].action_confirmar()
-        self.assertEqual(unit[3].resultado, "aprobado")
+        self._revision(lot_id=unit[1].id, tipo="rendimiento")
+        action = unit[3].action_confirmar()
+        self.assertEqual(action.get("res_model"), "mc.rov.new.acceptance.wizard")
+        self.assertEqual(unit[3].estado, "borrador")
         self.assertFalse(self._attempts(unit[1]))
 
     def test_native_rejected_source_keeps_native_verdict(self):

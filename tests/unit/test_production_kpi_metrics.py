@@ -55,6 +55,26 @@ class TestProductionMetrics(unittest.TestCase):
         report = metrics.summarize_events(rows, date_from="2026-12-01", date_to="2026-12-31")
         self.assertEqual(report["repair"]["visits"], 0)
 
+    def test_weekly_counts_reuse_period_revision_and_first_event(self):
+        rows = [
+            self.event(at="2026-11-16 02:59:59"),
+            self.event(at="2026-11-16 03:00:00"),
+            self.event("manufactured", "unit:1", at="2026-11-16 03:00:00"),
+            self.event("released", "unit:1", at="2026-11-16 04:00:00"),
+            self.event("manufactured", "unit:2", revision_key="bom:1:v1"),
+            self.event("manufactured", "unit:3", at="2026-11-17 03:00:00"),
+        ]
+        report = metrics.summarize_events(
+            rows, date_from="2026-11-15", date_to="2026-11-16", revision=["bom:1:v2"]
+        )
+        self.assertEqual(
+            report["weekly"],
+            [
+                {"week_start": "2026-11-09", "repairs": 1, "manufactured": 0},
+                {"week_start": "2026-11-16", "repairs": 0, "manufactured": 1},
+            ],
+        )
+
     def test_period_uses_santiago_day_and_inclusive_end(self):
         rows = [
             self.event(at="2026-11-13 02:59:59"),

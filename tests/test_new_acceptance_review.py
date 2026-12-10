@@ -22,8 +22,7 @@ class TestNewAcceptanceReview(AcceptanceActivityCommon):
     _operator = events.TestNewAcceptanceEvents._operator
     _complete = events.TestNewAcceptanceEvents._complete
 
-    def _reopened_rejection(self, unit, index):
-        source = unit[index]
+    def _reopened_rejection(self, source):
         self._complete(source)
         source.chequeo_ids[0].resultado = "no_ok"
         source.action_confirmar()
@@ -32,15 +31,21 @@ class TestNewAcceptanceReview(AcceptanceActivityCommon):
         source.chequeo_ids[0].resultado = "ok"
         return source
 
+    def _unit_with_reopened_protocol(self, index):
+        self._pause()
+        return self._unit_with_prior_protocols(
+            lambda proofs: self._reopened_rejection(proofs[index])
+        )
+
     def test_native_reopen_preserves_ever_confirmed_indicator(self):
         unit = self._unit()
-        source = self._reopened_rejection(unit, 2)
+        source = self._reopened_rejection(unit[2])
         self.assertEqual(source.estado, "borrador")
         self.assertTrue(source.documento_emitido)
 
     def test_native_copy_is_a_new_unissued_draft(self):
         unit = self._unit()
-        source = self._reopened_rejection(unit, 2)
+        source = self._reopened_rejection(unit[2])
         duplicate = source.copy()
         self.assertNotEqual(duplicate, source)
         self.assertEqual(duplicate.estado, "borrador")
@@ -53,22 +58,20 @@ class TestNewAcceptanceReview(AcceptanceActivityCommon):
         self.assertEqual(self._attempts(unit[1]).state, "pending")
 
     def test_reopened_historical_performance_cannot_start_first_attempt(self):
-        unit = self._unit()
-        self._reopened_rejection(unit, 2)
+        unit = self._unit_with_reopened_protocol(0)
         with self.assertRaises(UserError):
             self._start(self._service(), unit)
         self.assertFalse(self._attempts(unit[1]))
 
     def test_reopened_historical_field_cannot_start_first_attempt(self):
-        unit = self._unit()
-        self._reopened_rejection(unit, 3)
+        unit = self._unit_with_reopened_protocol(1)
         with self.assertRaises(UserError):
             self._start(self._service(), unit)
         self.assertFalse(self._attempts(unit[1]))
 
     def test_rpc_cannot_clear_ever_confirmed_indicator(self):
         unit = self._unit()
-        source = self._reopened_rejection(unit, 2)
+        source = self._reopened_rejection(unit[2])
         user = self._operator()
         for value in (False, 0, None):
             with self.assertRaises(UserError):
@@ -76,13 +79,21 @@ class TestNewAcceptanceReview(AcceptanceActivityCommon):
             self.assertTrue(source.documento_emitido)
 
     def test_dialog_excludes_historically_confirmed_protocols(self):
+        production, lot, historical, trn = self._unit_with_reopened_protocol(0)
+        rnd = self._revision(lot_id=lot.id, tipo="rendimiento")
+        wizard = self.env["mc.rov.new.acceptance.wizard"].new(
+            {"production_id": production.id, "lot_id": lot.id}
+        )
+        self.assertNotIn(historical, wizard.eligible_protocol_ids)
         view = self.env.ref("mc_rov.view_mc_rov_new_acceptance_wizard_form")
         arch = etree.fromstring(
             self.env["mc.rov.new.acceptance.wizard"]
             .get_view(view_id=view.id, view_type="form")["arch"]
             .encode()
         )
-        for name in ("rnd_id", "trn_id"):
+        for name, current in (("rnd_id", rnd), ("trn_id", trn)):
             field = arch.xpath(f"//field[@name='{name}']")[0]
-            domain = safe_eval(field.get("domain"), {"lot_id": False})
-            self.assertIn(("documento_emitido", "=", False), domain)
+            domain = safe_eval(
+                field.get("domain"), {"eligible_protocol_ids": wizard.eligible_protocol_ids.ids}
+            )
+            self.assertEqual(self.env["mc.rov.revision"].search(domain), current)

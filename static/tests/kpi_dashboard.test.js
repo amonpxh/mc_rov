@@ -146,14 +146,39 @@ describe("mc_rov KPI dashboard", () => {
         expect(calls.at(-1).kwargs.repair_returns).toBe(true);
     });
 
+    test("Ajustes de horas muestra solo ajustes aprobados", async () => {
+        const data = report();
+        data.repair_rework = { available: true, metrics: {
+            approved_adjustments: 1, approved_adjustment_seconds: 4500,
+            rework_hours: 3, pending_lines: 1,
+        } };
+        const { calls } = await setup({ report: data });
+        await click("[data-section='repair_rework']");
+        await animationFrame();
+        expect("[data-section='repair_rework']").toHaveText("Ajustes de horas");
+        expect("[data-kpi-repair-rework] .mc_kpi_card").toHaveCount(1);
+        expect("[data-kpi-repair-rework]").toHaveText(
+            /^Ajustes de horas\s+Tiempo aprobado\s+1 h 15 min\s+Tramos con ajuste aprobado: 1$/
+        );
+        expect(calls.at(-1).kwargs.repair_rework).toBe(true);
+    });
+
     test("Producción distingue visitas equipos y hitos", async () => {
-        await setup();
+        const data = report();
+        data.production.metrics.weekly = [
+            { week_start: "2026-11-09", repairs: 3, manufactured: 0 },
+            { week_start: "2026-11-16", repairs: 0, manufactured: 2 },
+        ];
+        await setup({ report: data });
         await click("[data-section='production']");
         await animationFrame();
         expect("[data-volume='repair']").toHaveText(/3/);
         expect("[data-volume='repair']").toHaveText(/2 equipos/);
         expect("[data-volume='manufactured']").toHaveText(/2/);
         expect("[data-volume='outbound']").toHaveText(/0/);
+        expect("[data-kpi-weekly-volume] tbody tr").toHaveCount(2);
+        expect("[data-kpi-weekly-volume] tbody tr:first-child td:first-of-type").toHaveText("3");
+        expect("[data-kpi-weekly-volume] tbody tr:last-child td:last-of-type").toHaveText("2");
     });
 
     test("Hallazgos muestra Pareto de observaciones y acumulado", async () => {

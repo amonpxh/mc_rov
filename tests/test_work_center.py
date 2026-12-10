@@ -4,6 +4,7 @@ from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import new_test_user
 from odoo.tools.safe_eval import safe_eval
 
+from .acceptance_activity_common import emit_test_fen
 from .test_mc_rov_revision import RevisionCommon
 
 
@@ -155,7 +156,7 @@ class TestWorkCenter(RevisionCommon):
     def test_fichas_separan_borradores_y_emitidas_sin_inventar_pendientes(self):
         center = self._center()
         draft = self._ficha()
-        issued = self._ficha(estado="emitida")
+        issued = emit_test_fen(self, self._ficha())
         filters = {"model_id": self.product.product_tmpl_id.id}
         opened = center.get_records("acceptance", "fen", state_filter="open", **filters)
         self.assertEqual(self._row_ids(opened), {draft.id})

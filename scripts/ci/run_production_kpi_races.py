@@ -28,6 +28,7 @@ from customer_commitment_races import run_customer_commitment_races
 from odoo_ci_database import validate_name
 from repair_arrival_races import run_repair_arrival_races
 from repair_return_races import run_repair_return_races
+from repair_rework_races import run_repair_rework_races
 from run_kpi_browser_tests import run_browser
 
 
@@ -192,15 +193,7 @@ def _case(registry, context, fixture, phase):
                 fen = env["mc.rov.ficha.equipo.nuevo"].create(
                     {"lot_id": lot.id, "rnd_id": revisions[0].id, "trn_id": revisions[1].id}
                 )
-                # La carrera comprueba la decisión de liberación, no el motor PDF.
-                # El render real se comprueba por los HttpCase poblados del mismo CI.
-                with patch.object(
-                    type(env["ir.actions.report"]),
-                    "_render_qweb_pdf",
-                    return_value=(b"%PDF-1.4\nQA race\n%%EOF", "pdf"),
-                ):
-                    fen.action_emitir()
-                case.update(kind="released", fen=fen.id)
+                case.update(model=fen._name, source=fen.id, state="estado", kind="released")
         else:
             record = env["mc.rov.revision"].create(
                 {
@@ -241,11 +234,14 @@ def _action(env, case):
         if record.state != "done":
             record.with_context(skip_redirection=True).button_mark_done()
     elif case["phase"] == "release_pair":
-        record._release_rov_unit(
-            env["stock.lot"].browse(case["lot"]),
-            env["mc.rov.ficha.equipo.nuevo"].browse(case["fen"]),
-            True,
-        )
+        if record.estado == "borrador":
+            # El HttpCase usa el render real; la carrera aísla transacción e idempotencia.
+            with patch.object(
+                type(env["ir.actions.report"]),
+                "_render_qweb_pdf",
+                return_value=(b"%PDF-1.4\nQA race\n%%EOF", "pdf"),
+            ):
+                record.action_emitir()
     else:
         record.action_confirmar()
 
@@ -307,6 +303,10 @@ def _race(registry, context, fixture, case):
             assert evidence.actor_id.id == fixture["users"][1]
         if case["model"] == "repair.order":
             assert env["stock.move"].search_count([("repair_id", "=", case["source"])]) == 1
+        if case["phase"] == "release_pair":
+            fen = env[case["model"]].browse(case["source"])
+            assert fen.estado == "emitida" and fen.pdf_attachment_id
+            assert evidence.payload["pdf_attachment_id"] == fen.pdf_attachment_id.id
         assert evidence.lot_id.product_id == evidence.product_id
     return {"phase": case["phase"], "workers": outcomes, "events": 1, "actor_verified": True}
 
@@ -321,6 +321,7 @@ def _admin(statement, name):
 
 def _source_fingerprint(source):
     """Agregados de solo lectura; cerrar también el pool permite copiar la plantilla."""
+    validate_name(source)
     try:
         with sql_db.db_connect(source).cursor() as cursor:
             cursor.execute("SET TRANSACTION READ ONLY")
@@ -337,6 +338,7 @@ def _source_fingerprint(source):
                 "mc_rov_customer_dispatch",
                 "mc_rov_repair_arrival",
                 "mc_rov_repair_return",
+                "mc_rov_repair_rework_event",
             ):
                 cursor.execute(
                     SQL("SELECT count(*), max(write_date) FROM %s", SQL.identifier(table))
@@ -400,14 +402,15 @@ def _copy_filestore(source, database):
 
 def _verify_operational_browsers(browser_args, report):
     result, rc = run_browser(
-        *browser_args, "customer_commitment_browser,repair_lead_time_browser,repair_return_browser"
+        *browser_args,
+        "customer_commitment_browser,repair_lead_time_browser,repair_return_browser,repair_rework_browser",
     )
     for key, test_class, cases, routes in (
         (
             "f3",
             "TestCustomerCommitmentBrowser",
             ["test_operational_repair_pickup_and_dashboard"],
-            3,
+            4,
         ),
         (
             "f6",
@@ -415,13 +418,19 @@ def _verify_operational_browsers(browser_args, report):
             ["test_delayed_validation_and_dashboard", "test_receipt_validated_on_arrival"],
             3,
         ),
-        ("q2", "TestRepairReturnBrowser", ["test_operational_link_and_both_verdicts"], 5),
+        (
+            "q2",
+            "TestRepairReturnBrowser",
+            ["test_workshop_registers_related_return_in_one_action"],
+            2,
+        ),
+        ("q3", "TestRepairReworkBrowser", ["test_operational_work_hours_in_close"], 1),
     ):
         started = re.findall(rf"Starting {test_class}\.(test_\w+)", result)
         report[f"{key}_browser"] = bool(
             rc == 0
             and sorted(started) == cases
-            and re.search(r"0 failed, 0 error\(s\) of 4 tests", result)
+            and re.search(r"0 failed, 0 error\(s\) of 5 tests", result)
             and len(
                 re.findall(rf"{test_class}\.test_\w+\.browser: test successful\s*$", result, re.M)
             )
@@ -437,6 +446,8 @@ def _run_followup_races(registry, context, fixture, report):
     assert len(report["f6_cases"]) == 4
     report["q2_cases"] = run_repair_return_races(registry, context, fixture)
     assert len(report["q2_cases"]) == 4
+    report["q3_cases"] = run_repair_rework_races(registry, context, fixture)
+    assert len(report["q3_cases"]) == 3
 
 
 def main():
@@ -462,7 +473,6 @@ def main():
     if str(repo).startswith(("/opt/odoo/custom-addons", "/opt/odoo/staging-addons")):
         raise RuntimeError("No se ejecutan carreras desde un checkout servido")
     source = os.environ["MC_ROV_CI_DATABASE"]
-    validate_name(source)
     database = "mc_rov_kpi_ci_" + uuid.uuid4().hex[:20]
     created, passed = False, False
     report = {
@@ -474,6 +484,8 @@ def main():
         "f6_browser": False,
         "q2_cases": [],
         "q2_browser": False,
+        "q3_cases": [],
+        "q3_browser": False,
         "pdf_renderer_test_double": True,
         "source_unchanged": None,
     }
@@ -530,9 +542,10 @@ def main():
         ) as output:
             json.dump(report, output, ensure_ascii=False, indent=2)
     print("CI_PRODUCTION_RACES=PASSED CASES=7 CONNECTIONS=2", flush=True)
-    print("CI_F3_QA=PASSED RACES=6 CONNECTIONS=2 BROWSER_ROUTES=3", flush=True)
+    print("CI_F3_QA=PASSED RACES=6 CONNECTIONS=2 BROWSER_ROUTES=4", flush=True)
     print("CI_F6_QA=PASSED RACES=4 CONNECTIONS=2 BROWSER_ROUTES=3", flush=True)
-    print("CI_Q2_QA=PASSED RACES=4 CONNECTIONS=2 BROWSER_ROUTES=5", flush=True)
+    print("CI_Q2_QA=PASSED RACES=4 CONNECTIONS=2 BROWSER_ROUTES=2", flush=True)
+    print("CI_Q3_QA=PASSED RACES=3 CONNECTIONS=2 BROWSER_ROUTES=1", flush=True)
 
 
 if __name__ == "__main__":

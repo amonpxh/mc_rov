@@ -19,8 +19,8 @@ INITIAL_FAMILIES = (
         "F3",
         "Compromisos al cliente",
         "partial",
-        "Compromisos de entrega",
-        "Solo promesas formalizadas y salidas con constancia suficiente.",
+        "Visitas y ventas con promesa formalizada",
+        "Cierre técnico para reparaciones y salida acreditada para equipos vendidos.",
     ),
     (
         "F4",
@@ -55,14 +55,14 @@ INITIAL_FAMILIES = (
         "Retornos relacionados",
         "partial",
         "Retornos observados en el taller",
-        "Vínculo y dictamen con evidencia; tasa pendiente de seguimiento acreditado.",
+        "Vínculo con la visita anterior y motivo registrado; tasa pendiente de seguimiento acreditado.",
     ),
     (
         "Q3",
-        "Retrabajo y causas",
-        "capture_pending",
-        "Episodios y HH registradas",
-        "Distinguir corrección de alcance adicional y evitar duplicar horas.",
+        "Ajustes de horas",
+        "partial",
+        "Tramos de Reparación con ajuste aprobado",
+        "Duración vigente y cantidad de tramos aprobados por Supervisor.",
     ),
     (
         "Q4",
@@ -110,14 +110,14 @@ DEFINITIONS = {
         ),
     },
     "F3": {
-        "decision": "Vigilar compromisos en riesgo y cumplimiento de la salida registrada al cliente.",
+        "decision": "Identificar compromisos en riesgo y comprobar el cumplimiento de la promesa.",
         "source": (
-            "Promesa original firme y recompromisos en Odoo; transferencia y constancia de salida "
-            "efectiva."
+            "Promesa original y cambios acordados en Odoo. Primer cierre técnico acreditado "
+            "para reparaciones y salida acreditada para equipos vendidos."
         ),
         "population": (
-            "Compromisos por visita/serie/línea, cantidad y requisitos. Vencimientos y completados"
-            " del período son poblaciones distintas."
+            "Visitas y líneas de venta con promesa formalizada. Una reparación sin fecha "
+            "prometida queda fuera del indicador."
         ),
         "formula": (
             "Vista vencimientos: completos a tiempo / elegibles que vencían, incluidas abiertas "
@@ -188,30 +188,23 @@ DEFINITIONS = {
     },
     "Q2": {
         "decision": "Detectar retornos técnicamente relacionados con la reparación previa.",
-        "source": "Visita original, retorno, dictamen y seguimiento efectivamente observado en MC.",
+        "source": "Vínculo entre las dos visitas de la serie y motivo registrado por Taller.",
         "population": (
-            "Visitas originales con 180 días de seguimiento observado. Recientes y relación "
-            "pendiente se muestran aparte."
+            "Retornos vinculados a su reparación anterior. Los casos dentro y fuera de "
+            "180 días se muestran por separado."
         ),
         "formula": (
-            "Visitas con al menos un retorno relacionado confirmado dentro de 180 días / visitas "
-            "maduras observadas. Varios retornos de una visita no multiplican el numerador. Con "
-            "dictámenes pendientes es mínimo confirmado, no tasa definitiva."
+            "Se cuentan las reparaciones originales con al menos un retorno relacionado "
+            "dentro de 180 días. La tasa requiere seguimiento acreditado de la cohorte."
         ),
     },
     "Q3": {
-        "decision": "Reducir repetición evitable y distinguirla de alcance adicional legítimo.",
-        "source": (
-            "Evento de retrabajo documentado, causa, episodio y HH vinculadas sin multiplicación "
-            "por joins."
-        ),
-        "population": (
-            "Episodios elegibles cerrados en el período; HH registradas elegibles como otra "
-            "población."
-        ),
+        "decision": "Consultar cuánto tiempo quedó aprobado al corregir el registro de horas.",
+        "source": "Tramos corregidos o agregados por Taller y aprobados por Supervisor.",
+        "population": "Reparaciones con primer cierre técnico acreditado en el período.",
         "formula": (
-            "Episodios con retrabajo / episodios elegibles cerrados. Por separado: HH de retrabajo"
-            " / HH registradas elegibles. No sumar ambas tasas ni inferir costo sin atribución."
+            "Suma de la duración vigente y cantidad de tramos con ajuste aprobado. Si se "
+            "aprueba otro ajuste para el mismo tramo, se cuenta el último."
         ),
     },
     "Q4": {

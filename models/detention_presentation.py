@@ -89,7 +89,7 @@ class DetentionOrderPresentation(models.AbstractModel):
                 else Markup("<p>{}</p>").format(_("Sin detenciones registradas."))
             )
 
-    def _open_detention(self, decision):
+    def _open_detention(self, decision, work_line=None):
         self.ensure_one()
         service = self.env["mc.rov.detention.service"]
         source = service._source(self._name, self.id, "write")
@@ -97,6 +97,7 @@ class DetentionOrderPresentation(models.AbstractModel):
             "default_repair_id": source.id if source._name == "repair.order" else False,
             "default_production_id": (source.id if source._name == "mrp.production" else False),
             "default_decision": decision,
+            "default_work_line_id": work_line.id if work_line else False,
         }
         action = {
             "type": "ir.actions.act_window",
@@ -114,6 +115,11 @@ class DetentionOrderPresentation(models.AbstractModel):
                 raise UserError(_("La orden debe estar confirmada y abierta."))
         else:
             rows = service._rows(source).filtered(lambda row: not row.ended_at)
+            if work_line:
+                rows = rows.filtered(
+                    lambda row: row.work_line_id.id == work_line.id
+                    and row.actor_id.id == self.env.uid
+                )
             if not rows:
                 raise UserError(_("La orden no tiene detenciones abiertas."))
             wizard = (
@@ -133,11 +139,20 @@ class DetentionOrderPresentation(models.AbstractModel):
                     }
                 )
             )
+            if len(wizard.option_ids) == 1:
+                wizard.option_id = wizard.option_ids
             action["res_id"] = wizard.id
         return action
 
     def action_open_detention_start(self):
-        return self._open_detention("start")
+        return self._open_detention("start", self._detention_active_work_line())
+
+    def _detention_active_work_line(self):
+        self.ensure_one()
+        if self._name != "repair.order" or not self.env.user.has_group("stock.group_stock_user"):
+            return False
+        line = self.env["mc.rov.linea.falla"]._mc_active_work_segment().line_id.with_env(self.env)
+        return line if line.repair_id.id == self.id and line.has_access("write") else False
 
     def action_open_detention_finish(self):
         return self._open_detention("finish")

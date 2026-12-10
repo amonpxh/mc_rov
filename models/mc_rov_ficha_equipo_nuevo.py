@@ -5,8 +5,27 @@ from functools import lru_cache
 from pathlib import Path
 from textwrap import wrap
 
-from odoo import api, fields, models
-from odoo.exceptions import UserError, ValidationError
+from odoo import _, api, fields, models
+from odoo.exceptions import AccessError, UserError, ValidationError
+
+
+_EMISSION_KEY = "mc_fen_emission_capability"
+_EMISSION_CAPABILITY = object()
+
+
+def fen_pending_tests(rnd, trn):
+    """Indica el siguiente paso para cada prueba de la selección actual."""
+    messages = []
+    for revision, label in ((rnd, _("Rendimiento")), (trn, _("Terreno"))):
+        if not revision:
+            messages.append(_("Seleccione la prueba de %(test)s.", test=label))
+        elif not revision.has_access("read"):
+            messages.append(_("Solicite acceso a la prueba de %(test)s.", test=label))
+        elif revision.estado != "confirmado":
+            messages.append(_("Abra y confirme la prueba de %(test)s.", test=label))
+        elif revision.resultado not in ("aprobado", "aprobado_con_observaciones"):
+            messages.append(_("Seleccione una prueba de %(test)s aprobada.", test=label))
+    return messages
 
 
 @lru_cache(maxsize=1)
@@ -48,6 +67,7 @@ class McRovFichaEquipoNuevo(models.Model):
         "mc.rov.revision", string="Prueba de rendimiento", ondelete="restrict"
     )
     trn_id = fields.Many2one("mc.rov.revision", string="Prueba en terreno", ondelete="restrict")
+    mc_fen_test_notice = fields.Char(compute="_compute_mc_fen_test_notice")
     fecha_emision = fields.Date(
         string="Fecha de emisión", required=True, default=fields.Date.context_today
     )
@@ -68,13 +88,28 @@ class McRovFichaEquipoNuevo(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         """Numera cada emisión independientemente de RND y TRN."""
+        defaults = self.default_get(["estado", "pdf_attachment_id"])
         for vals in vals_list:
+            if vals.get("estado", defaults.get("estado", "borrador")) != "borrador" or vals.get(
+                "pdf_attachment_id", defaults.get("pdf_attachment_id")
+            ):
+                raise AccessError(_("La ficha debe crearse como borrador, sin PDF emitido."))
             if vals.get("name", "/") == "/":
                 vals["name"] = self.env["ir.sequence"].next_by_code("mc.rov.ficha.equipo.nuevo")
             if not vals.get("cliente_nombre") and vals.get("lot_id"):
                 lot = self.env["stock.lot"].browse(vals["lot_id"])
                 vals["cliente_nombre"] = lot.mc_propietario_id.display_name or ""
         return super().create(vals_list)
+
+    @api.depends("rnd_id.estado", "rnd_id.resultado", "trn_id.estado", "trn_id.resultado")
+    @api.depends_context("uid", "company")
+    def _compute_mc_fen_test_notice(self):
+        for fen in self:
+            fen.mc_fen_test_notice = " ".join(fen._fen_pending_tests())
+
+    def _fen_pending_tests(self):
+        self.ensure_one()
+        return fen_pending_tests(self.rnd_id, self.trn_id)
 
     @api.constrains("lot_id", "rnd_id", "trn_id")
     def _check_pruebas_del_equipo(self):
@@ -91,6 +126,10 @@ class McRovFichaEquipoNuevo(models.Model):
 
     def write(self, vals):
         """La copia emitida no cambia si después se editan el lote o las pruebas."""
+        if {"estado", "pdf_attachment_id"}.intersection(vals) and (
+            self.env.context.get(_EMISSION_KEY) is not _EMISSION_CAPABILITY
+        ):
+            raise AccessError(_("Use la acción de emisión para guardar el PDF y el estado."))
         protegidos = {
             "lot_id",
             "rnd_id",
@@ -238,23 +277,29 @@ class McRovFichaEquipoNuevo(models.Model):
             return "compact"
         return "normal"
 
+    def _check_fen_supervisor(self):
+        if self.env.user.share or not self.env.user.has_group("mrp.group_mrp_manager"):
+            raise AccessError(_("La emisión requiere un Supervisor de Fabricación."))
+        self.check_access("write")
+        self.lot_id.check_access("read")
+        if self.lot_id.company_id and self.lot_id.company_id not in self.env.companies:
+            raise AccessError(_("La serie no pertenece a una empresa autorizada."))
+
     def action_emitir(self):
         """Guarda el PDF final; ninguna revisión posterior modifica el documento entregado."""
         self.ensure_one()
         if self.estado != "borrador":
             raise UserError("Esta ficha ya fue emitida.")
-        if not self.rnd_id or not self.trn_id:
-            raise UserError("Seleccione ambas pruebas de aceptación antes de emitir la ficha.")
-        for revision in (self.rnd_id, self.trn_id):
-            if revision.estado != "confirmado" or revision.resultado not in (
-                "aprobado",
-                "aprobado_con_observaciones",
-            ):
-                raise UserError("Ambas pruebas deben estar confirmadas y aprobadas.")
-        self.write({"estado": "emitida"})
-        contenido, _ = self.env["ir.actions.report"]._render_qweb_pdf(
+        pending = self._fen_pending_tests()
+        if pending:
+            raise UserError("\n".join(pending))
+        emission = self.with_context(**{_EMISSION_KEY: _EMISSION_CAPABILITY})
+        emission.write({"estado": "emitida"})
+        contenido, _report_type = self.env["ir.actions.report"]._render_qweb_pdf(
             "mc_rov.action_report_ficha_equipo_nuevo", self.ids
         )
+        if not contenido:
+            raise UserError(_("No se pudo generar el PDF de la ficha."))
         nombre = f"Ficha Equipo Nuevo - {self.name.replace('/', '-')}.pdf"
         adjunto = self.env["ir.attachment"].search(
             [("res_model", "=", self._name), ("res_id", "=", self.id), ("name", "=", nombre)],
@@ -271,7 +316,7 @@ class McRovFichaEquipoNuevo(models.Model):
                     "res_id": self.id,
                 }
             )
-        self.pdf_attachment_id = adjunto
+        emission.pdf_attachment_id = adjunto
         return self.action_descargar()
 
     def action_descargar(self):

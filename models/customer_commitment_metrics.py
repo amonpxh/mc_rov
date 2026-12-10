@@ -1,4 +1,4 @@
-"""F3 concilia promesas y salidas acreditadas sin consultar el ORM."""
+"""F3 compara promesas con la disponibilidad de reparaciones o salidas de venta."""
 
 from datetime import date, timezone
 from itertools import groupby
@@ -153,6 +153,19 @@ def _first_completion(commitment, as_of, cancelled_at):
     return completion, returned, unknown or _undated_evidence_reason(undated, events, completion)
 
 
+def _repair_completion(commitment, as_of, cancelled_at):
+    """Usa la disponibilidad acreditada de la visita y distingue historia incompleta."""
+    closure = commitment["repair_closure"]
+    at = closure["ready_at"]
+    if not at:
+        return None, False, "missing_repair_readiness" if closure["historical"] else None
+    if at < commitment["agreed_at"]:
+        return None, False, "repair_readiness_before_agreement"
+    if at > as_of or (cancelled_at and at >= cancelled_at):
+        return None, False, None
+    return (_santiago_day(at), at), False, None
+
+
 def _last_reprogramming(changes, completion, as_of, cancelled_at):
     limit = cancelled_at or as_of
     if completion is not None:
@@ -195,16 +208,19 @@ def _details(commitment, as_of):
         None,
     )
     promise = _day_and_time(commitment, "promised_date", "promised_at")
-    completion, returned, unknown = _first_completion(commitment, as_of, cancelled_at)
-    status, reason = _status(promise, completion, as_of, cancelled_at, unknown)
+    is_repair = "repair_closure" in commitment
+    completion, returned, unknown = (_repair_completion if is_repair else _first_completion)(
+        commitment, as_of, cancelled_at
+    )
     latest = _last_reprogramming(changes, completion, as_of, cancelled_at)
     secondary = _day_and_time(latest, "promised_date", "promised_at")
     secondary_status = (
         _status(secondary, completion, as_of, cancelled_at, unknown)[0] if latest else None
     )
-    exit_day, exit_at = completion or (None, None)
+    status, reason = _status(promise, completion, as_of, cancelled_at, unknown)
     return {
         "id": commitment["id"],
+        "completion_kind": "ready" if is_repair else "outbound",
         "status": status,
         "reason": reason,
         "secondary_status": secondary_status,
@@ -212,8 +228,8 @@ def _details(commitment, as_of):
         "promised_at": promise[1],
         "secondary_promised_date": secondary[0],
         "secondary_promised_at": secondary[1],
-        "completed_date": exit_day,
-        "completed_at": exit_at,
+        "completed_date": completion[0] if completion else None,
+        "completed_at": completion[1] if completion else None,
         "cancelled_at": cancelled_at,
         "returned_after_completion": returned,
     }

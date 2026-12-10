@@ -1,7 +1,7 @@
 """Agrega hechos acreditados; no confunde registros, visitas y equipos."""
 
 from collections import defaultdict
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 MILESTONES = ("manufactured", "accepted", "released", "outbound", "reversed")
@@ -55,6 +55,7 @@ def summarize_events(events, date_from=False, date_to=False, revision="all"):
         "unknown_date": 0,
     }
     lots = set()
+    weekly = defaultdict(lambda: {"repairs": 0, "manufactured": 0})
     for event in first_events(events):
         kind = event["kind"]
         if kind not in ("repair_done", *MILESTONES):
@@ -79,7 +80,13 @@ def summarize_events(events, date_from=False, date_to=False, revision="all"):
                 lots.add(event["lot_id"])
         else:
             target[kind] += 1
+        if kind in ("repair_done", "manufactured"):
+            week = day - timedelta(days=day.weekday())
+            weekly[week]["repairs" if kind == "repair_done" else kind] += 1
     report["repair"]["equipment"] = len(lots)
+    report["weekly"] = [
+        {"week_start": week.isoformat(), **totals} for week, totals in sorted(weekly.items())
+    ]
     return report
 
 

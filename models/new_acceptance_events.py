@@ -66,6 +66,10 @@ class NewAcceptanceResultService(models.AbstractModel):
         verdict = "rechazado" if reason else revision.resultado
         correction = revision.mc_correction_required or "unknown"
         retest = revision.mc_retest_required or "unknown"
+        if snapshot.get("automatic"):
+            default_flag = "yes" if verdict == "rechazado" else "no"
+            correction = default_flag if correction == "unknown" else correction
+            retest = default_flag if retest == "unknown" else retest
         results[phase] = {
             "revision_id": revision.id,
             "actor_id": self.env.uid,
@@ -114,17 +118,99 @@ class NewAcceptanceResultRevision(models.Model):
             if episode.company_id.id not in self.env.companies.ids:
                 raise AccessError(_("La unidad no pertenece a una empresa activa autorizada."))
 
+    def _automatic_acceptance_production(self):
+        """Solo enlaza la fabricación acreditada de la serie, nunca una coincidencia por modelo."""
+        self.ensure_one()
+        events = (
+            self.env["mc.rov.production.event"]
+            .sudo()
+            .search(
+                [
+                    ("kind", "=", "manufactured"),
+                    ("lot_id", "=", self.lot_id.id),
+                    ("company_id", "in", self.env.companies.ids),
+                ],
+                limit=2,
+            )
+        )
+        production = events.production_id.with_env(self.env)
+        return production if len(production) == 1 and production.has_access("write") else False
+
+    def _start_eligible_joint_acceptance(self, attempts):
+        service = self.env["mc.rov.new.acceptance"]
+        followed_ids = set(attempts.rnd_id.ids + attempts.trn_id.ids)
+        for revision in self:
+            if (
+                revision.id in followed_ids
+                or revision.estado != "borrador"
+                or revision.repair_id
+                or not revision.lot_id
+                or revision.tipo not in ("rendimiento", "terreno")
+            ):
+                continue
+            if revision.documento_emitido:
+                continue
+            production = revision._automatic_acceptance_production()
+            if not production:
+                continue
+            protocols = service._unused_draft_protocols(revision.lot_id)
+            if revision not in protocols:
+                continue
+            rnd = protocols.filtered(lambda row: row.tipo == "rendimiento")
+            trn = protocols.filtered(lambda row: row.tipo == "terreno")
+            if not rnd or not trn:
+                continue
+            if len(rnd) > 1 or len(trn) > 1:
+                if len(self) != 1:
+                    raise UserError(_("Elija las pruebas de la serie antes de confirmar el lote."))
+                action = production.action_open_new_acceptance()
+                action["context"].update(
+                    default_lot_id=revision.lot_id.id,
+                    default_rnd_id=rnd.id if len(rnd) == 1 else False,
+                    default_trn_id=trn.id if len(trn) == 1 else False,
+                )
+                return action
+            service._start_automatic_attempt(production, revision.lot_id, rnd, trn)
+            followed_ids.update((rnd.id, trn.id))
+        return False
+
     def action_confirmar(self):
-        # The savepoint includes native side effects, so failed capture cannot leave
-        # a confirmed source without its formal evidence, even if an RPC catches errors.
+        # El intento y su evidencia deben quedar en la misma transacción que la revisión.
         with self.env.cr.savepoint():
+            action = self._start_eligible_joint_acceptance(self._read_new_acceptance_attempts())
+            if action:
+                return action
             attempts = self._new_acceptance_followed()
             if attempts:
                 self._new_result_access(attempts)
-            trusted = self.with_context(**{_NATIVE_KEY: _NATIVE})
-            result = super(NewAcceptanceResultRevision, trusted).action_confirmar()
             service = self.env["mc.rov.new.acceptance"]
+            incomplete_failures = self.browse()
             for revision in self:
+                pending = attempts.filtered(
+                    lambda row, source=revision: row.state == "pending"
+                    and source.id in (row.rnd_id.id, row.trn_id.id)
+                )
+                if (
+                    pending
+                    and revision._has_observed_acceptance_failure()
+                    and revision._faltantes_para_confirmar(revision)
+                ):
+                    service._capture_native_result(
+                        pending, revision, _("Fallo observado durante la prueba.")
+                    )
+                    incomplete_failures |= revision
+                elif (
+                    attempts.filtered(
+                        lambda row, source=revision: row.state == "failed"
+                        and source.id in (row.rnd_id.id, row.trn_id.id)
+                    )
+                    and revision._has_observed_acceptance_failure()
+                    and revision._faltantes_para_confirmar(revision)
+                ):
+                    incomplete_failures |= revision
+            trusted = (self - incomplete_failures).with_context(**{_NATIVE_KEY: _NATIVE})
+            result = super(NewAcceptanceResultRevision, trusted).action_confirmar()
+            for revision in self - incomplete_failures:
                 for attempt in attempts.filtered(
                     lambda row, source=revision: source.id in (row.rnd_id.id, row.trn_id.id)
                 ):
@@ -143,12 +229,7 @@ class NewAcceptanceResultRevision(models.Model):
             phase = "performance" if self.id == pending.rnd_id.id else "field"
             if phase in pending.requirements_snapshot.get("results", {}):
                 raise UserError(_("La prueba ya tiene su resultado formal registrado."))
-            failure = (
-                any(row.resultado == "no_ok" for row in self.chequeo_ids)
-                or self.funcionamiento_continuo_resultado == "con_problemas"
-                or any(row.severidad == "impide_operar" for row in self.hallazgo_ids)
-            )
-            if not failure:
+            if not self._has_observed_acceptance_failure():
                 raise UserError(_("Se requiere evidencia de fallo real para interrumpir."))
             self.env["mc.rov.new.acceptance"]._capture_native_result(pending, self, reason.strip())
         return True

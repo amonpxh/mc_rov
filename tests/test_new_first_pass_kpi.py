@@ -60,6 +60,18 @@ class TestNewFirstPassKPI(AcceptanceActivityCommon):
         (unit[2] | unit[3]).action_confirmar()
         return unit
 
+    def _legacy_confirmed(self):
+        self._pause()
+
+        def confirm(proofs):
+            rnd, trn = proofs
+            pair = rnd | trn
+            self._complete(pair)
+            pair.action_confirmar()
+            self.assertEqual(pair.mapped("estado"), ["confirmado", "confirmado"])
+
+        return self._unit_with_prior_protocols(confirm)
+
     def _report(self, service, unit):
         return service.get_summary([unit[0].id])
 
@@ -83,9 +95,7 @@ class TestNewFirstPassKPI(AcceptanceActivityCommon):
         self.assertEqual(self._result(unit).requirements_snapshot, before)
 
     def test_native_unselected_protocols_have_no_formal_history(self):
-        unit = self._unit()
-        self._complete(unit[2] | unit[3])
-        (unit[2] | unit[3]).action_confirmar()
+        unit = self._legacy_confirmed()
         self.assertFalse(self._attempts(unit[1]))
 
     def test_empty_selection_has_no_denominator(self):
@@ -161,9 +171,7 @@ class TestNewFirstPassKPI(AcceptanceActivityCommon):
 
     def test_unstarted_legacy_confirmations_are_unknown(self):
         service = self._kpi()
-        unit = self._unit()
-        self._complete(unit[2] | unit[3])
-        (unit[2] | unit[3]).action_confirmar()
+        unit = self._legacy_confirmed()
         self.assertEqual(self._status(service, unit), "unknown")
 
     def test_duplicate_production_selection_does_not_inflate_units(self):

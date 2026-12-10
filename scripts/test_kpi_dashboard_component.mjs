@@ -32,7 +32,12 @@ async function setup(saved = {}) {
         ["@web/core/utils/hooks", { useService: (name) => services[name], useBus: (_bus, event, fn) => listeners.set(event, fn) }],
         ["@web/core/user", { user, userBus: bus }],
         ["@web/search/action_hook", { useSetupAction: (value) => Object.assign(stateSaver, value) }],
-        ["@web/core/l10n/dates", { deserializeDateTime: (value) => value, formatDateTime: (value) => value }],
+        ["@web/core/l10n/dates", {
+            deserializeDate: (value) => ({ date: value }),
+            formatDate: ({ date }) => date.split("-").reverse().join("/"),
+            deserializeDateTime: (value) => value,
+            formatDateTime: (value) => value,
+        }],
     ]);
     const modules = new Map();
     async function moduleFor(id) {
@@ -87,6 +92,17 @@ test("cambiar una pestaña no altera la población ni repite la consulta", async
     dashboard.selectSection("quality");
     assert.equal(dashboard.state.section, "quality");
     assert.equal(calls.length, 1);
+});
+
+test("producción semanal conserva las cifras y formatea el lunes como fecha", async () => {
+    const { dashboard } = await setup();
+    dashboard.state.report.production = {
+        available: true,
+        metrics: { weekly: [{ week_start: "2026-11-09", repairs: 3, manufactured: 2 }] },
+    };
+    assert.deepEqual(dashboard.weeklyVolume, [
+        { week_start: "2026-11-09", repairs: 3, manufactured: 2, label: "09/11/2026" },
+    ]);
 });
 
 test("detalle usa la acción que devuelve el servidor", async () => {

@@ -5,7 +5,7 @@ import { registry } from "@web/core/registry";
 import { useBus, useService } from "@web/core/utils/hooks";
 import { user, userBus } from "@web/core/user";
 import { useSetupAction } from "@web/search/action_hook";
-import { deserializeDateTime, formatDateTime } from "@web/core/l10n/dates";
+import { deserializeDate, deserializeDateTime, formatDate, formatDateTime } from "@web/core/l10n/dates";
 import { DashboardLoader } from "./loader";
 import { firstPassPresentation, formatPercent } from "./presentation";
 
@@ -17,6 +17,7 @@ const SECTIONS = [
     { key: "detentions", label: "Detenciones" }, { key: "commitments", label: "Compromisos" },
     { key: "repair_lead_time", label: "Plazo de reparación" },
     { key: "repair_returns", label: "Retornos" },
+    { key: "repair_rework", label: "Ajustes de horas" },
 ];
 const PROCESSES = {
     all: "Todos los procesos", repair: "Reparación", manufacturing: "Fabricación",
@@ -98,6 +99,7 @@ export class KPIDashboard extends Component {
         if (this.state.section === "commitments") kwargs.customer_commitments = true;
         if (this.state.section === "repair_lead_time") kwargs.repair_lead_time = true;
         if (this.state.section === "repair_returns") kwargs.repair_returns = true;
+        if (this.state.section === "repair_rework") kwargs.repair_rework = true;
         return this.orm.call(SERVICE, "get_dashboard", [], kwargs);
     }
 
@@ -105,7 +107,7 @@ export class KPIDashboard extends Component {
     selectSection(key) {
         if (!SECTIONS.some((item) => item.key === key)) return;
         this.state.section = key;
-        if (this.productionMode || ["detentions", "commitments", "repair_lead_time", "repair_returns"].includes(key)) return this.refresh();
+        if (this.productionMode || ["detentions", "commitments", "repair_lead_time", "repair_returns", "repair_rework"].includes(key)) return this.refresh();
     }
     setFilter(key, value) {
         if (!["dateFrom", "dateTo", "process", "detentionProcess", "modelId", "revision", "dimension", "unit", "customerId", "severity", "intervention"].includes(key)) return;
@@ -116,6 +118,14 @@ export class KPIDashboard extends Component {
 
     get productionMode() { return ["production", "findings"].includes(this.state.section); }
     get commitmentMetrics() { return this.state.report?.commitments?.metrics || null; }
+    get repairRework() { return this.state.report?.repair_rework?.metrics || null; }
+    get approvedAdjustmentDuration() {
+        const seconds = this.repairRework.approved_adjustment_seconds;
+        const minutes = Math.floor(seconds / 60);
+        return [Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)} h` : "",
+            minutes % 60 ? `${minutes % 60} min` : "",
+            seconds % 60 ? `${seconds % 60} s` : ""].filter(Boolean).join(" ") || "0 min";
+    }
     get repairReturns() { return this.state.report?.repair_returns?.metrics || null; }
     get repairLeadTime() { return this.state.report?.repair_lead_time?.metrics || null; }
     get commitmentPeriods() {
@@ -153,6 +163,12 @@ export class KPIDashboard extends Component {
     get modelOptions() { return this.productionMetrics?.filters?.model_options || []; }
     get revisionOptions() { return this.productionMetrics?.filters?.revision_options || []; }
     get customerOptions() { return this.productionMetrics?.filters?.customer_options || []; }
+    get weeklyVolume() {
+        return (this.productionMetrics?.weekly || []).map((week) => ({
+            ...week,
+            label: formatDate(deserializeDate(week.week_start)),
+        }));
+    }
     get volumeCards() {
         const metrics = this.productionMetrics;
         if (!metrics) return [];

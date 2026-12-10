@@ -4,6 +4,24 @@ from odoo.tests.common import new_test_user
 from .manufacturing_activity_common import ManufacturingActivityCommon
 
 
+def emit_test_fen(case, ficha):
+    """Emite una ficha de una serie de prueba que no procede de Fabricación."""
+    # Reutiliza las pruebas técnicas preparadas por RevisionCommon.
+    # pylint: disable=protected-access
+    rnd = ficha.rnd_id or case._revision(lot_id=ficha.lot_id.id, tipo="rendimiento")
+    trn = ficha.trn_id or case._revision(lot_id=ficha.lot_id.id, tipo="terreno")
+    ficha.write({"rnd_id": rnd.id, "trn_id": trn.id})
+    for revision in rnd | trn:
+        case._corrida_completa(revision)
+        case._responder_todo(revision)
+        case._responder_sellos(revision)
+        revision.action_confirmar()
+    ficha.action_emitir()
+    case.assertEqual(ficha.estado, "emitida")
+    case.assertTrue(ficha.pdf_attachment_id.raw)
+    return ficha
+
+
 class AcceptanceActivityCommon(ManufacturingActivityCommon):
     """Escenarios nativos de equipos fabricados, sin crear pruebas técnicas ficticias."""
 
@@ -77,6 +95,17 @@ class AcceptanceActivityCommon(ManufacturingActivityCommon):
         production.action_confirm()
         self._finish_acceptance_production(production, self._serials(quantity))
         return production
+
+    def _unit_with_prior_protocols(self, confirm):
+        """Prepara revisiones previas a la acreditación de fabricación de la serie."""
+        lot = self._serials()
+        rnd = self._revision(lot_id=lot.id, tipo="rendimiento")
+        trn = self._revision(lot_id=lot.id, tipo="terreno")
+        confirm((rnd, trn))
+        production = self._production()
+        production.action_confirm()
+        self._finish_acceptance_production(production, lot)
+        return production, lot, rnd, trn
 
     def _acceptance_activities(self, lot):
         types = self.env["mail.activity.type"]

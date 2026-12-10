@@ -3,12 +3,14 @@
 # Los catálogos pylint-odoo del proyecto difieren en method-required-super.
 # pylint: disable=unknown-option-value
 
+from datetime import timedelta
 from math import isclose
 
 from odoo import _, api, Command, fields, models
 from odoo.exceptions import AccessError, UserError
 
 from .production_kpi_event import lock_source
+from .production_kpi_metrics import local_day
 
 
 SUPERVISOR_GROUP = "mc_rov.group_customer_commitment_supervisor"
@@ -318,6 +320,46 @@ class CustomerCommitment(models.Model):
             "target": "new",
         }
 
+    def _record_repair_promise_date(self, source, visit, deadline, reason):
+        line = (
+            visit.sale_order_line_id
+            if source._name == "sale.order"
+            else self.env["sale.order.line"]
+        )
+        domain = [("company_id", "=", source.company_id.id), ("repair_id", "=", visit.id)]
+        current = self.sudo().search(domain, limit=1)
+        last_change = current.change_ids[-1:]
+        previous = last_change or current
+        day, at = (False, deadline) if line else (deadline, False)
+        if previous and (previous.promised_date, previous.promised_at) == (day, at):
+            return
+        if not deadline and not current:
+            return
+        self._authorize_source(source, "write")
+        source.check_access("write")
+        visit.check_access("read")
+        lock_source(source)
+        lock_source(visit, access="read")
+        terms = {
+            "promised_date": day,
+            "promised_at": at,
+            "agreed_at": fields.Datetime.now(),
+            "evidence": source.display_name,
+        }
+        if current:
+            self._append_change(current, "reprogram" if deadline else "cancel", terms, reason)
+            source.message_post(
+                body=_(
+                    "Fecha prometida anterior: %(before)s. Nueva: %(after)s. Motivo: %(reason)s",
+                    before=previous.promised_at or previous.promised_date or _("Sin fecha"),
+                    after=deadline or _("Sin fecha"),
+                    reason=reason,
+                )
+            )
+        else:
+            wizard = self.env["mc.rov.customer.commitment.wizard"].new({})
+            self._create_commitment(source, line, wizard, terms)
+
 
 class CustomerCommitmentChange(models.Model):
     """Conserva cada cambio acordado sin modificar la fecha original."""
@@ -383,6 +425,27 @@ class SaleOrder(models.Model):
     _inherit = "sale.order"
 
     mc_can_capture_commitment = fields.Boolean(compute="_compute_mc_can_capture_commitment")
+    mc_commitment_change_reason = fields.Char(string="Motivo del cambio de fecha", copy=False)
+    mc_promise_reason_needed = fields.Boolean(compute="_compute_mc_promise_reason_needed")
+
+    @api.depends("commitment_date", "state")
+    def _compute_mc_promise_reason_needed(self):
+        ledger = self.env["mc.rov.customer.commitment"].sudo()
+        for order in self:
+            origin = order._origin
+            order.mc_promise_reason_needed = bool(
+                origin.id
+                and order.state == "sale"
+                and order.commitment_date != origin.commitment_date
+                and ledger.search_count(
+                    [
+                        ("sale_line_id.order_id", "=", origin.id),
+                        ("repair_id", "!=", False),
+                        ("company_id", "=", origin.company_id.id),
+                    ],
+                    limit=1,
+                )
+            )
 
     @api.depends("company_id")
     @api.depends_context("uid", "company")
@@ -396,6 +459,42 @@ class SaleOrder(models.Model):
     def action_mc_customer_commitments(self):
         return self.env["mc.rov.customer.commitment"]._open_history(self)
 
+    def _mc_store_repair_promise_dates(self, reason):
+        ledger = self.env["mc.rov.customer.commitment"]
+        for order in self.filtered(lambda item: item.state == "sale"):
+            repairs = (
+                self.env["repair.order"]
+                .sudo()
+                .search(
+                    [
+                        ("sale_order_id", "=", order.id),
+                        ("sale_order_line_id", "!=", False),
+                        ("state", "!=", "cancel"),
+                        ("lot_id", "!=", False),
+                    ]
+                )
+                .with_env(self.env)
+            )
+            for repair in repairs.filtered(lambda item: item.lot_id.es_un_rov):
+                ledger._record_repair_promise_date(
+                    order,
+                    repair,
+                    order.commitment_date,
+                    reason,
+                )
+
+    def write(self, values):
+        capture = "commitment_date" in values or (
+            values.get("state") == "sale" and self.env.user.has_group(SUPERVISOR_GROUP)
+        )
+        reason = values.get("mc_commitment_change_reason") or ""
+        if "mc_commitment_change_reason" in values:
+            values = {**values, "mc_commitment_change_reason": False}
+        result = super().write(values)
+        if capture:
+            self._mc_store_repair_promise_dates(reason)
+        return result
+
 
 class RepairOrder(models.Model):
     """Abre la captura y consulta en la orden de reparación."""
@@ -403,6 +502,95 @@ class RepairOrder(models.Model):
     _inherit = "repair.order"
 
     mc_can_capture_commitment = fields.Boolean(compute="_compute_mc_can_capture_commitment")
+    mc_ready_promise_date = fields.Date(string="Fecha prometida para estar listo", copy=False)
+    mc_commitment_change_reason = fields.Char(string="Motivo del cambio de fecha", copy=False)
+    mc_linked_promise_at = fields.Datetime(
+        compute="_compute_mc_linked_promise_at", string="Fecha prometida en Ventas"
+    )
+    mc_ready_promise_status = fields.Char(
+        compute="_compute_mc_ready_promise_status", string="Estado de la promesa"
+    )
+    mc_promise_reason_needed = fields.Boolean(compute="_compute_mc_promise_reason_needed")
+
+    @api.depends("mc_ready_promise_date")
+    def _compute_mc_promise_reason_needed(self):
+        ledger = self.env["mc.rov.customer.commitment"].sudo()
+        for repair in self:
+            origin = repair._origin
+            repair.mc_promise_reason_needed = bool(
+                origin.id
+                and repair.mc_ready_promise_date != origin.mc_ready_promise_date
+                and ledger.search_count(
+                    [
+                        ("repair_id", "=", origin.id),
+                        ("company_id", "=", origin.company_id.id),
+                    ],
+                    limit=1,
+                )
+            )
+
+    @api.model_create_multi
+    def create(self, values_list):
+        repairs = super().create(values_list)
+        ledger = self.env["mc.rov.customer.commitment"]
+        for repair in repairs.filtered("mc_ready_promise_date"):
+            if repair.sale_order_id:
+                raise UserError(_("Edite la fecha prometida en el pedido de venta vinculado."))
+            ledger._record_repair_promise_date(
+                repair,
+                repair,
+                repair.mc_ready_promise_date,
+                "",
+            )
+        return repairs
+
+    @api.depends("sale_order_id.commitment_date")
+    @api.depends_context("uid", "company")
+    def _compute_mc_linked_promise_at(self):
+        for repair in self:
+            sale = repair.sale_order_id
+            repair.mc_linked_promise_at = (
+                sale.commitment_date if sale and sale.has_access("read") else False
+            )
+
+    @api.depends("mc_ready_promise_date", "mc_linked_promise_at", "state")
+    def _compute_mc_ready_promise_status(self):
+        today = local_day(fields.Datetime.now())
+        for repair in self:
+            date = (
+                local_day(repair.mc_linked_promise_at)
+                if repair.sale_order_id
+                else repair.mc_ready_promise_date
+            )
+            if repair.state in ("done", "cancel"):
+                repair.mc_ready_promise_status = False
+            elif not date:
+                repair.mc_ready_promise_status = _("Sin fecha prometida")
+            elif date < today:
+                repair.mc_ready_promise_status = _("Vencido")
+            elif date <= today + timedelta(days=2):
+                repair.mc_ready_promise_status = _("Por vencer")
+            else:
+                repair.mc_ready_promise_status = False
+
+    def write(self, values):
+        capture = "mc_ready_promise_date" in values
+        reason = values.get("mc_commitment_change_reason") or ""
+        if "mc_commitment_change_reason" in values:
+            values = {**values, "mc_commitment_change_reason": False}
+        if capture and self.filtered("sale_order_id"):
+            raise UserError(_("Edite la fecha prometida en el pedido de venta vinculado."))
+        result = super().write(values)
+        if capture:
+            ledger = self.env["mc.rov.customer.commitment"]
+            for repair in self:
+                ledger._record_repair_promise_date(
+                    repair,
+                    repair,
+                    repair.mc_ready_promise_date,
+                    reason,
+                )
+        return result
 
     @api.depends("company_id")
     @api.depends_context("uid", "company")

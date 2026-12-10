@@ -6,6 +6,7 @@
         <field name="arch" type="xml">
             <form string="Acreditar llegada al taller">
                 <group>
+                    <field name="arrival_version" invisible="1" force_save="1"/>
                     <field name="repair_id" options="{'no_open': True}"/>
                     <field name="picking_id" domain="[('state', '=', 'done'), ('picking_type_code', '=', 'incoming')]"
                            options="{'no_create': True, 'no_open': True}"/>
@@ -23,20 +24,42 @@
     <record id="view_repair_order_arrival" model="ir.ui.view">
         <field name="name">repair.order.form.mc.arrival</field>
         <field name="model">repair.order</field>
-        <field name="inherit_id" ref="repair.view_repair_order_form"/>
+        <field name="inherit_id" ref="mc_rov.view_repair_order_form_mc_rov"/>
         <field name="arch" type="xml">
-            <header position="inside">
-                <field name="mc_arrived_at" invisible="1"/>
-                <button name="action_mc_record_arrival" type="object" string="Acreditar llegada"
-                        groups="stock.group_stock_user" invisible="not lot_id or state == 'cancel' or mc_arrived_at"/>
-            </header>
-            <xpath expr="//sheet/notebook" position="inside">
-                <page name="mc_repair_arrival" string="Llegada al taller" invisible="not mc_arrived_at">
-                    <group>
-                        <field name="mc_arrived_at"/>
-                        <field name="mc_arrival_validated_at"/>
-                    </group>
-                </page>
+            <xpath expr="//sheet/notebook" position="before">
+                <field name="mc_receipt_needed_to_start" invisible="1"/>
+                <div name="mc_receipt_start_notice" class="alert alert-warning py-2" role="alert"
+                     invisible="not mc_receipt_needed_to_start or state not in ['draft', 'confirmed']">
+                    <strong>Antes de iniciar la reparación</strong>
+                    <span class="ms-1" invisible="not mc_custody_receipt_id">Valida la recepción de este ROV.</span>
+                    <span class="ms-1" invisible="mc_custody_receipt_id">Pide a Inventario vincular y validar la recepción de este ROV.</span>
+                    <button name="action_mc_open_custody_receipt" type="object" string="Abrir recepción"
+                            class="btn-link" groups="stock.group_stock_user" invisible="not mc_custody_receipt_id"/>
+                </div>
+            </xpath>
+            <xpath expr="//page[@name='recepcion']" position="inside">
+                <group name="mc_repair_arrival" string="Llegada al taller" invisible="not lot_id">
+                    <field name="mc_custody_receipt_id" invisible="1"/>
+                    <field name="mc_arrival_recorded" invisible="1"/>
+                    <button name="action_mc_open_custody_receipt" type="object" string="Abrir recepción"
+                            class="btn-link" groups="stock.group_stock_user"
+                            invisible="not mc_custody_receipt_id or (mc_receipt_needed_to_start and state in ['draft', 'confirmed'])"/>
+                    <field name="mc_arrived_at"/>
+                    <field name="mc_arrival_validated_at" invisible="not mc_arrived_at"/>
+                    <button name="action_mc_record_arrival" type="object" string="Vincular o corregir llegada"
+                            class="btn-secondary" groups="stock.group_stock_user"
+                            invisible="state == 'cancel'"/>
+                </group>
+                <group name="mc_repair_custody_outgoing" string="Retiro del cliente" invisible="not lot_id or state != 'done'"
+                       groups="stock.group_stock_user">
+                    <field name="mc_custody_outgoing_id" invisible="1"/>
+                    <field name="mc_custody_linked_outgoing_id" options="{'no_create': True, 'no_open': True}"
+                           domain="[('picking_type_code', '=', 'outgoing'), ('move_line_ids.lot_id', '=', lot_id)]"
+                           invisible="mc_custody_outgoing_id"/>
+                    <button name="action_mc_open_custody_outgoing" type="object" string="Abrir salida"
+                            class="btn-link" invisible="not mc_custody_outgoing_id"/>
+                    <div class="text-muted" invisible="mc_custody_outgoing_id">Sin salida acreditada para esta reparación.</div>
+                </group>
             </xpath>
         </field>
     </record>

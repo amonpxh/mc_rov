@@ -272,6 +272,9 @@ class RepairAcceptanceRevision(models.Model):
         return pending
 
     def action_start_final_acceptance(self):
+        return self._start_final_acceptance()
+
+    def _start_final_acceptance(self, *, automatic=False):
         self.ensure_one()
         repair = self._lock_acceptance_episode()
         if self.mc_acceptance_purpose != "final" or self.estado != "borrador":
@@ -297,7 +300,10 @@ class RepairAcceptanceRevision(models.Model):
                 "started_at": fields.Datetime.now(),
                 "actor_id": self.env.uid,
                 "responsable_id": self.responsable_id.id,
-                "requirements_snapshot": {"configuration": configuration},
+                "requirements_snapshot": {
+                    "configuration": configuration,
+                    "automatic": automatic,
+                },
                 "configuration_digest": digest,
             }
         )
@@ -313,6 +319,13 @@ class RepairAcceptanceRevision(models.Model):
             raise UserError(_("La configuración histórica del intento no coincide con su huella."))
         self._validate_captured_acceptance_scope(configuration)
         now = fields.Datetime.now()
+        automatic = attempt.requirements_snapshot.get("automatic", False)
+        default_flag = "yes" if verdict == "rechazado" else "no"
+        correction = self.mc_correction_required
+        retest = self.mc_retest_required
+        if automatic:
+            correction = default_flag if correction in (False, "unknown") else correction
+            retest = default_flag if retest in (False, "unknown") else retest
         attempt.with_context(**{_CAPTURE_KEY: _CAPTURE}).write(
             {
                 "state": state,
@@ -322,10 +335,11 @@ class RepairAcceptanceRevision(models.Model):
                 "responsable_id": self.responsable_id.id,
                 "verdict_snapshot": verdict,
                 "reason": reason,
-                "correction_snapshot": self.mc_correction_required,
-                "retest_snapshot": self.mc_retest_required,
+                "correction_snapshot": correction,
+                "retest_snapshot": retest,
                 "requirements_snapshot": {
                     "configuration": configuration,
+                    "automatic": automatic,
                     "evidence": self._acceptance_evidence(),
                 },
             }
@@ -345,32 +359,55 @@ class RepairAcceptanceRevision(models.Model):
             if attempts and attempts[-1].state == "aborted" and attempts[-1].revision_id == self:
                 return True
         attempt = self._pending_acceptance_attempt()
-        real_failure = (
-            any(line.resultado == "no_ok" for line in self.chequeo_ids)
-            or self.funcionamiento_continuo_resultado == "con_problemas"
-            or any(row.severidad == "impide_operar" for row in self.hallazgo_ids)
-        )
-        if not real_failure:
+        if not self._has_observed_acceptance_failure():
             raise UserError(_("Se requiere evidencia de fallo real para interrumpir el intento."))
         self._seal_acceptance_attempt(attempt, "aborted", "rechazado", reason.strip())
         return True
 
+    def _has_observed_acceptance_failure(self):
+        self.ensure_one()
+        return (
+            any(line.resultado == "no_ok" for line in self.chequeo_ids)
+            or self.funcionamiento_continuo_resultado == "con_problemas"
+            or any(row.severidad == "impide_operar" for row in self.hallazgo_ids)
+        )
+
+    def _confirmed_failure_already_recorded(self):
+        self.ensure_one()
+        attempts = self._acceptance_attempts()
+        last = attempts[-1:]
+        return (
+            last.revision_id == self
+            and last.state == "aborted"
+            and last.requirements_snapshot.get("evidence") == self._acceptance_evidence()
+        )
+
     def action_confirmar(self):
         result = None
         finals = self.filtered(lambda row: row.mc_acceptance_purpose == "final")
-        for revision in finals.sorted(lambda row: (row.repair_id.id, row.id)):
-            revision._lock_acceptance_episode()
-        # Lock final episodes deterministically, but preserve the native confirmation order.
-        for revision in self:
-            if revision.mc_acceptance_purpose != "final":
-                result = super(RepairAcceptanceRevision, revision).action_confirmar()
-                continue
-            if revision.estado == "confirmado":
-                continue
-            attempt = revision._pending_acceptance_attempt()
-            trusted = revision.with_context(**{_CAPTURE_KEY: _CAPTURE})
-            result = super(RepairAcceptanceRevision, trusted).action_confirmar()
-            revision._seal_acceptance_attempt(attempt, "confirmed", revision.resultado)
+        with self.env.cr.savepoint():
+            for revision in finals.sorted(lambda row: (row.repair_id.id, row.id)):
+                revision._lock_acceptance_episode()
+            for revision in self:
+                if revision.mc_acceptance_purpose != "final":
+                    result = super(RepairAcceptanceRevision, revision).action_confirmar()
+                    continue
+                if revision.estado == "confirmado":
+                    continue
+                incomplete_failure = (
+                    revision._has_observed_acceptance_failure()
+                    and revision._faltantes_para_confirmar(revision)
+                )
+                if incomplete_failure and revision._confirmed_failure_already_recorded():
+                    continue
+                revision._start_final_acceptance(automatic=True)
+                if incomplete_failure:
+                    revision.action_abort_final_acceptance(_("Fallo observado durante la prueba."))
+                    continue
+                attempt = revision._pending_acceptance_attempt()
+                trusted = revision.with_context(**{_CAPTURE_KEY: _CAPTURE})
+                result = super(RepairAcceptanceRevision, trusted).action_confirmar()
+                revision._seal_acceptance_attempt(attempt, "confirmed", revision.resultado)
         return result
 
     def _lock_final_write_sources(self, values):

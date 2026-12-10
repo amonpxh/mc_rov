@@ -1,4 +1,4 @@
-"""Q2 separa el vínculo de Taller del dictamen del Supervisor."""
+"""Q2 registra en Taller una relación fundada con una reparación anterior."""
 
 from datetime import timedelta
 
@@ -44,51 +44,48 @@ class TestRepairReturns(TransactionCase):
         supervisor = new_test_user(
             self.env,
             login="qa_q2_supervisor",
-            groups=base_groups
-            + ",mc_rov.group_repair_return_supervisor,mc_rov.group_customer_commitment_supervisor",
+            groups=base_groups + ",mc_rov.group_customer_commitment_supervisor",
         )
         original, returned = prepare_q2_case(self.env, warehouse, "Q2", operator, supervisor)
-        return original, returned.with_user(operator), supervisor
+        return original, returned.with_user(operator)
 
     def _wizard(self, returned, **values):
         return returned.env["mc.rov.repair.return.wizard"].create(
             {"return_id": returned.id, **values}
         )
 
-    def test_link_once_and_confirm_with_distinct_roles(self):
-        original, returned, supervisor = self._case()
-        link = self._wizard(returned, original_id=original.id)
+    def test_workshop_records_relation_and_reason_once(self):
+        original, returned = self._case()
+        self.assertFalse(returned.env.user.has_group("mc_rov.group_repair_return_supervisor"))
+        self.assertFalse(returned.mc_return_relation)
+        link = self._wizard(returned, original_id=original.id, reason="Misma falla documentada")
         link.action_link()
         link.action_link()
-        self.assertEqual(returned.mc_return_relation, "pending")
-        decision = self._wizard(returned, relation="confirmed", reason="Misma falla documentada")
-        with self.assertRaises(AccessError):
-            decision.action_decide()
-        self._wizard(
-            returned.with_user(supervisor), relation="confirmed", reason="Misma falla documentada"
-        ).action_decide()
         self.assertEqual(returned.mc_return_relation, "confirmed")
         entry = self.env["mc.rov.repair.return"].sudo().search([("return_id", "=", returned.id)])
         self.assertEqual(entry.linked_by, returned.env.user)
-        self.assertEqual(entry.decided_by, supervisor)
+        self.assertEqual(entry.decided_by, returned.env.user)
+        self.assertEqual(entry.reason, "Misma falla documentada")
+        self.assertTrue(entry.decided_at)
 
-    def test_requires_distinct_visits_and_documented_decision(self):
-        original, returned, supervisor = self._case()
+    def test_requires_distinct_visits_and_documented_reason(self):
+        original, returned = self._case()
         with self.assertRaises(UserError):
-            self._wizard(returned, original_id=returned.id).action_link()
-        self._wizard(returned, original_id=original.id).action_link()
+            self._wizard(
+                returned, original_id=returned.id, reason="Visita incorrecta"
+            ).action_link()
         with self.assertRaises(UserError):
-            self._wizard(returned.with_user(supervisor), relation="unrelated").action_decide()
-        self._wizard(
-            returned.with_user(supervisor), relation="unrelated", reason="Daño nuevo"
-        ).action_decide()
+            self._wizard(returned, original_id=original.id, reason=" ").action_link()
+        self._wizard(returned, original_id=original.id, reason="Sellado previo").action_link()
+        with self.assertRaises(UserError):
+            self._wizard(returned, original_id=original.id, reason="Otro fundamento").action_link()
         report = returned.env["mc.rov.repair.return"].get_summary()
-        self.assertEqual(report["observed_unrelated_returns"], 1)
+        self.assertEqual(report["observed_related_returns"], 1)
         self.assertNotIn("value", report)
 
-    def test_supervisor_requires_read_access_to_original_visit(self):
-        original, returned, supervisor = self._case()
-        self._wizard(returned, original_id=original.id).action_link()
+    def test_workshop_requires_read_access_to_original_visit(self):
+        original, returned = self._case()
+        self._wizard(returned, original_id=original.id, reason="Misma falla").action_link()
         self.env["ir.rule"].create(
             {
                 "name": "QA Q2 restringe la visita original",
@@ -96,11 +93,8 @@ class TestRepairReturns(TransactionCase):
                 "domain_force": repr([("id", "!=", original.id)]),
             }
         )
-        restricted = returned.with_user(supervisor)
-        self.assertFalse(original.with_user(supervisor).has_access("read"))
-        self.assertFalse(restricted.mc_return_relation)
+        self.assertFalse(original.with_env(returned.env).has_access("read"))
+        self.assertFalse(returned.mc_return_relation)
         with self.assertRaises(AccessError):
-            self._wizard(restricted, relation="unrelated", reason="Daño nuevo").action_decide()
-        self.assertEqual(
-            restricted.env["mc.rov.repair.return"].get_summary()["observed_returns"], 0
-        )
+            self._wizard(returned, original_id=original.id, reason="Misma falla").action_link()
+        self.assertEqual(returned.env["mc.rov.repair.return"].get_summary()["observed_returns"], 0)

@@ -6,6 +6,7 @@ from odoo import Command, fields
 from odoo.tests import HttpCase, tagged
 from odoo.tests.common import new_test_user
 
+from ..models.production_kpi_event import append_event
 from ..models.production_kpi_metrics import local_day
 
 
@@ -121,13 +122,13 @@ class TestCustomerCommitmentBrowser(HttpCase):
             path,
             """
             (async () => {
-                const until = async (predicate) => {
+                const until = async (predicate, message) => {
                     for (let n = 0; n < 300; n++) {
                         const result = predicate();
                         if (result) return result;
                         await new Promise(resolve => setTimeout(resolve, 100));
                     }
-                    throw new Error('No apareció el resultado esperado de F3');
+                    throw new Error(message);
                 };
                 const visible = selector => [...document.querySelectorAll(selector)]
                     .find(element => element.getClientRects().length);
@@ -163,30 +164,48 @@ class TestCustomerCommitmentBrowser(HttpCase):
         )
         now = fields.Datetime.now()
         visit = repair.with_user(supervisor)
-        promise_wizard(visit, now).action_apply()
-        promise_wizard(
-            visit,
-            now,
-            operation="reprogram",
-            promised_date=local_day(now) + timedelta(days=1),
-            agreed_at=now - timedelta(days=1),
-            reason="Ventana acordada QA F3",
-        ).action_apply()
+        visit.mc_ready_promise_date = local_day(now)
+        visit.write(
+            {
+                "mc_ready_promise_date": local_day(now) + timedelta(days=1),
+                "mc_commitment_change_reason": "Ventana acordada QA F3",
+            }
+        )
+        promise = env["mc.rov.customer.commitment"].sudo().search([("repair_id", "=", visit.id)])
+        self.assertEqual(promise.promised_date, local_day(now))
+        self.assertEqual(promise.change_ids.reason, "Ventana acordada QA F3")
         service = env["mc.rov.customer.commitment.kpi"].with_user(supervisor)
-        self.assertEqual(service.get_summary()["due"]["unknown"], 1)
+        self.assertEqual(service.get_summary()["completed"]["denominator"], 0)
         dispatch_wizard(picking.with_user(supervisor), visit, attachment, now).action_apply()
-        self.assertEqual(service.get_summary()["completed"]["on_time"], 1)
+        self.assertEqual(service.get_summary()["completed"]["denominator"], 0)
+        append_event(
+            visit,
+            visit.lot_id,
+            "repair_done",
+            f"repair:{visit.id}",
+            {"ready_for_delivery": True},
+            at=now,
+            repair_id=visit.id,
+        )
         self._visit(
             f"/odoo/repair.order/{repair.id}",
             workshop.login,
             """
-            const history = await until(() => visible('button[name="action_mc_customer_commitments"]'));
-            if (visible('button[name="action_mc_customer_commitment"]')) throw Error('Taller puede registrar');
-            history.click();
-            await until(() => document.querySelector('.modal')?.textContent.includes('Ventana acordada QA F3'));
-            if (!document.querySelector('.modal').textContent.includes('Acuerdo original QA F3')) {
-                throw Error('Falta la promesa original en historial');
-            }
+            const date = await until(() => visible('[name="mc_ready_promise_date"]'),
+                'Taller no ve la fecha prometida');
+            if (date.querySelector('input, button')) throw Error('Taller puede editar la fecha');
+            if (visible('button[name="action_mc_customer_commitments"]')) throw Error('Quedó un segundo acceso');
+            """,
+        )
+        self._visit(
+            f"/odoo/repair.order/{repair.id}",
+            supervisor.login,
+            """
+            const date = await until(() => visible('[name="mc_ready_promise_date"] button'),
+                'Supervisor no puede abrir el editor de la fecha prometida');
+            date.focus();
+            await until(() => visible('[name="mc_ready_promise_date"] input'),
+                'El editor nativo no abrió la fecha prometida');
             """,
         )
         self._visit(
@@ -194,12 +213,14 @@ class TestCustomerCommitmentBrowser(HttpCase):
             supervisor.login,
             """
             const tab = await until(() => [...document.querySelectorAll('.o_notebook .nav-link')]
-                .find(node => node.textContent.trim() === 'Constancia de salida'));
+                .find(node => node.textContent.trim() === 'Constancia de salida'), 'Falta Constancia de salida');
             tab.click();
-            const button = await until(() => visible('button[name="action_open_customer_dispatch"]'));
-            await until(() => document.querySelector('.o_form_view')?.textContent.includes('Acta de retiro QA F3'));
+            const button = await until(() => visible('button[name="action_open_customer_dispatch"]'),
+                'Falta la acción de constancia');
+            await until(() => document.querySelector('.o_form_view')?.textContent.includes('Acta de retiro QA F3'),
+                'Falta el acta en el historial');
             button.click();
-            await until(() => visible('.modal button[name="action_apply"]'));
+            await until(() => visible('.modal button[name="action_apply"]'), 'No abrió la constancia');
             """,
         )
         action = env.ref("mc_rov.action_kpi_dashboard")
@@ -208,11 +229,12 @@ class TestCustomerCommitmentBrowser(HttpCase):
             f"/odoo/action-{action.id}",
             supervisor.login,
             """
-            const section = await until(() => visible('[data-section="commitments"]'));
+            const section = await until(() => visible('[data-section="commitments"]'), 'Falta Compromisos');
             section.click();
-            const board = await until(() => visible('[data-kpi-commitments]'));
+            const board = await until(() => visible('[data-kpi-commitments]'), 'Falta el tablero de Compromisos');
             await until(() => [...board.querySelectorAll('.mc_kpi_value')]
-                .filter(value => value.textContent.trim() === '1 de 1').length === 2);
+                .filter(value => value.textContent.trim() === '1 de 1').length === 2,
+                'F3 no muestra 1 de 1 en ambos períodos');
             if (board.scrollWidth > board.clientWidth + 1) throw Error('F3 desborda en móvil');
             """,
         )

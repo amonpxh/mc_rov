@@ -92,19 +92,27 @@ class DetentionService(models.AbstractModel):
     # pylint: disable=too-many-arguments
     def start_detention(self, model, identity, cause, responsible_employee_id, explanation=""):
         source = self._source(model, identity, "write")
+        return self._start_detention(source, cause, responsible_employee_id, explanation)
+
+    # La orden y la tarea opcional delimitan el bloqueo. Causa, responsable y explicación son datos distintos.
+    # pylint: disable-next=too-many-arguments
+    def _start_detention(
+        self, source, cause, responsible_employee_id, explanation, work_line=None
+    ):
         lock_source(source)
         employee = self._validate_start(source, cause, responsible_employee_id, explanation)
         if self._rows(source).filtered(lambda row: not row.ended_at and row.cause == cause):
             raise UserError(_("Ya existe una detención abierta por esta causa."))
         row = self._ledger().create(
             {
-                SOURCES[model]: source.id,
+                SOURCES[source._name]: source.id,
                 "company_id": source.company_id.id,
                 "cause": cause,
                 "responsible_employee_id": employee.id,
                 "actor_id": self.env.uid,
                 "started_at": fields.Datetime.now(),
                 "explanation": explanation.strip(),
+                "work_line_id": work_line.id if work_line else False,
             }
         )
         return row.id

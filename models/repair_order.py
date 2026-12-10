@@ -180,9 +180,14 @@ class RepairOrder(models.Model):
                 "motivo": False,
             }
         )
+        return self._open_technical_revision(revision, "Revisión técnica")
+
+    def _open_technical_revision(self, revision, title):
+        """Abre el formulario con los permisos del usuario de la orden."""
+        revision.check_access("read")
         return {
             "type": "ir.actions.act_window",
-            "name": "Revisión técnica",
+            "name": title,
             "res_model": "mc.rov.revision",
             "res_id": revision.id,
             "view_mode": "form",
@@ -418,8 +423,7 @@ class RepairOrder(models.Model):
           mc_estado_operativo y los contadores.
         - **Solo ROVs.** Una reparación de componente no lleva revisión.
         - **Solo si no hay una.** Un ida y vuelta entre estados no debe generar duplicados.
-          Solo cubre la primera: una segunda revisión se pide a mano con el botón, y esa es
-          precisamente la que no debe crearse sola.
+          Solo cubre el diagnóstico inicial. El cierre prepara la comprobación final.
         """
         if not order.lot_id or not order.lot_id.es_un_rov:
             return
@@ -428,7 +432,15 @@ class RepairOrder(models.Model):
         if Revision.search_count([("repair_id", "=", order.id), ("tipo", "=", "reparacion")]):
             return
 
-        Revision.create({"lot_id": order.lot_id.id, "repair_id": order.id, "tipo": "reparacion"})
+        Revision.create(
+            {
+                "lot_id": order.lot_id.id,
+                "repair_id": order.id,
+                "tipo": "reparacion",
+                "motivo": "primer_diagnostico",
+                "mc_acceptance_purpose": "diagnostic",
+            }
+        )
         order.message_post(body="Se abrió la revisión técnica de esta visita.")
 
     def write(self, vals):

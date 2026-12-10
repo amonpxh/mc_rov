@@ -32,6 +32,10 @@ class TestRepairLeadTimeBrowser(HttpCase):
                 const delayed = ARRIVAL;
                 const modal = selector => document.querySelector('.modal ' + selector);
                 const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+                const reception = await until(
+                    () => [...document.querySelectorAll('.o_notebook .nav-link')]
+                        .find(tab => tab.textContent.trim() === 'Recepción'), 'Falta Recepción');
+                reception.click();
                 const arrival = await until(() => document.querySelector(
                     'button[name="action_mc_record_arrival"]'), 'Falta el botón de llegada');
                 arrival.click();

@@ -22,11 +22,12 @@ ARCHIVE_URL = (
     f"{VERSION}/linux64/chrome-headless-shell-linux64.zip"
 )
 SHA256 = "f90329720fb61e5a76da9b6b509b6ad12a484c9c5df0359403e935177c6d153a"
+AUDIO_VERSION = "1.2.11-1ubuntu0.6"
 AUDIO_URL = (
-    "https://snapshot.ubuntu.com/ubuntu/20261118T120000Z/pool/main/a/alsa-lib/"
-    "libasound2t64_1.2.11-1ubuntu0.3_amd64.deb"
+    "https://archive.ubuntu.com/ubuntu/pool/main/a/alsa-lib/"
+    f"libasound2t64_{AUDIO_VERSION}_amd64.deb"
 )
-AUDIO_SHA256 = "5d17bfb5683eb99f1be951fe48e1be5bf3c52391913b6b74a8aecf9b4f5e779f"
+AUDIO_SHA256 = "6a06c3182e0299803bc51b58ba0b00ebdc675913df537a1560b3b47c4054582f"
 WEBSOCKET_URL = (
     "https://files.pythonhosted.org/packages/34/db/"
     "b10e48aa8fff7407e67470363eac595018441cf32d5e1001567a7aeba5d2/"
@@ -72,7 +73,7 @@ def browser_launcher(root, executable):
         encoding="utf-8",
     )
     launcher.chmod(0o700)
-    print("CI_BROWSER_AUDIO=temporary-libasound2t64-1.2.11-1ubuntu0.3", flush=True)
+    print(f"CI_BROWSER_AUDIO=temporary-libasound2t64-{AUDIO_VERSION}", flush=True)
     return launcher
 
 
@@ -139,9 +140,9 @@ def run_browser(repo, config, addons, database, tag):
         raise RuntimeError("Base de navegador CI no permitida")
     log_prefix = {
         "/mc_rov:TestKPIDashboardBrowser": "mc-rov-tests.browser-",
-        ("customer_commitment_browser,repair_lead_time_browser,repair_return_browser"): (
-            "mc-rov-tests.operational-browser-"
-        ),
+        (
+            "customer_commitment_browser,repair_lead_time_browser,repair_return_browser,repair_rework_browser"
+        ): ("mc-rov-tests.operational-browser-"),
     }[tag]
     with tempfile.TemporaryDirectory(prefix="mc-rov-browser-", dir=temporary) as workspace:
         executable = prepare_browser(Path(workspace))
