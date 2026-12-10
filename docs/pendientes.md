@@ -25,8 +25,13 @@
   HTTP 500. La corrección local fija la versión `1.2.11-1ubuntu0.6` del
   archivo oficial. El descargador real verificó la huella y rechazó una
   incorrecta. El archivo de seguridad de Ubuntu devolvió la misma huella.
-  Pendientes los controles de navegador y la regresión integral con el
-  candidato corregido. Sin integración ni despliegue.
+  En el ensayo aislado de `614fd5c` pasaron las tres descargas, 76 casos
+  focalizados, cuatro carreras F6 con dos conexiones y tres recorridos F6
+  de navegador. El navegador avanzó hasta la comprobación de fecha de F3.
+  Se corrigió localmente el ensayo para enfocar el control nativo antes de
+  comprobar su campo editable. El verificador también usa los recorridos
+  vigentes de F3, Q2 y Q3. Pendientes los controles de navegador y la
+  regresión integral del nuevo candidato. Sin integración ni despliegue.
 
 ## Cierre del ensayo y candidato del PR #133 — 2026-12-09
 

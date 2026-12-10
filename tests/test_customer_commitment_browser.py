@@ -122,13 +122,13 @@ class TestCustomerCommitmentBrowser(HttpCase):
             path,
             """
             (async () => {
-                const until = async (predicate) => {
+                const until = async (predicate, message) => {
                     for (let n = 0; n < 300; n++) {
                         const result = predicate();
                         if (result) return result;
                         await new Promise(resolve => setTimeout(resolve, 100));
                     }
-                    throw new Error('No apareció el resultado esperado de F3');
+                    throw new Error(message);
                 };
                 const visible = selector => [...document.querySelectorAll(selector)]
                     .find(element => element.getClientRects().length);
@@ -191,8 +191,9 @@ class TestCustomerCommitmentBrowser(HttpCase):
             f"/odoo/repair.order/{repair.id}",
             workshop.login,
             """
-            const date = await until(() => visible('[name="mc_ready_promise_date"]'));
-            if (date.querySelector('input')) throw Error('Taller puede editar la fecha');
+            const date = await until(() => visible('[name="mc_ready_promise_date"]'),
+                'Taller no ve la fecha prometida');
+            if (date.querySelector('input, button')) throw Error('Taller puede editar la fecha');
             if (visible('button[name="action_mc_customer_commitments"]')) throw Error('Quedó un segundo acceso');
             """,
         )
@@ -200,7 +201,11 @@ class TestCustomerCommitmentBrowser(HttpCase):
             f"/odoo/repair.order/{repair.id}",
             supervisor.login,
             """
-            await until(() => visible('[name="mc_ready_promise_date"] input'));
+            const date = await until(() => visible('[name="mc_ready_promise_date"] button'),
+                'Supervisor no puede abrir el editor de la fecha prometida');
+            date.focus();
+            await until(() => visible('[name="mc_ready_promise_date"] input'),
+                'El editor nativo no abrió la fecha prometida');
             """,
         )
         self._visit(
@@ -208,12 +213,14 @@ class TestCustomerCommitmentBrowser(HttpCase):
             supervisor.login,
             """
             const tab = await until(() => [...document.querySelectorAll('.o_notebook .nav-link')]
-                .find(node => node.textContent.trim() === 'Constancia de salida'));
+                .find(node => node.textContent.trim() === 'Constancia de salida'), 'Falta Constancia de salida');
             tab.click();
-            const button = await until(() => visible('button[name="action_open_customer_dispatch"]'));
-            await until(() => document.querySelector('.o_form_view')?.textContent.includes('Acta de retiro QA F3'));
+            const button = await until(() => visible('button[name="action_open_customer_dispatch"]'),
+                'Falta la acción de constancia');
+            await until(() => document.querySelector('.o_form_view')?.textContent.includes('Acta de retiro QA F3'),
+                'Falta el acta en el historial');
             button.click();
-            await until(() => visible('.modal button[name="action_apply"]'));
+            await until(() => visible('.modal button[name="action_apply"]'), 'No abrió la constancia');
             """,
         )
         action = env.ref("mc_rov.action_kpi_dashboard")
@@ -222,11 +229,12 @@ class TestCustomerCommitmentBrowser(HttpCase):
             f"/odoo/action-{action.id}",
             supervisor.login,
             """
-            const section = await until(() => visible('[data-section="commitments"]'));
+            const section = await until(() => visible('[data-section="commitments"]'), 'Falta Compromisos');
             section.click();
-            const board = await until(() => visible('[data-kpi-commitments]'));
+            const board = await until(() => visible('[data-kpi-commitments]'), 'Falta el tablero de Compromisos');
             await until(() => [...board.querySelectorAll('.mc_kpi_value')]
-                .filter(value => value.textContent.trim() === '1 de 1').length === 2);
+                .filter(value => value.textContent.trim() === '1 de 1').length === 2,
+                'F3 no muestra 1 de 1 en ambos períodos');
             if (board.scrollWidth > board.clientWidth + 1) throw Error('F3 desborda en móvil');
             """,
         )

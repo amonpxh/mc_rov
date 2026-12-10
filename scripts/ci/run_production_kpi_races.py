@@ -410,7 +410,7 @@ def _verify_operational_browsers(browser_args, report):
             "f3",
             "TestCustomerCommitmentBrowser",
             ["test_operational_repair_pickup_and_dashboard"],
-            3,
+            4,
         ),
         (
             "f6",
@@ -418,8 +418,13 @@ def _verify_operational_browsers(browser_args, report):
             ["test_delayed_validation_and_dashboard", "test_receipt_validated_on_arrival"],
             3,
         ),
-        ("q2", "TestRepairReturnBrowser", ["test_operational_link_and_both_verdicts"], 5),
-        ("q3", "TestRepairReworkBrowser", ["test_operational_work_hours_in_close"], 3),
+        (
+            "q2",
+            "TestRepairReturnBrowser",
+            ["test_workshop_registers_related_return_in_one_action"],
+            2,
+        ),
+        ("q3", "TestRepairReworkBrowser", ["test_operational_work_hours_in_close"], 1),
     ):
         started = re.findall(rf"Starting {test_class}\.(test_\w+)", result)
         report[f"{key}_browser"] = bool(
@@ -537,10 +542,10 @@ def main():
         ) as output:
             json.dump(report, output, ensure_ascii=False, indent=2)
     print("CI_PRODUCTION_RACES=PASSED CASES=7 CONNECTIONS=2", flush=True)
-    print("CI_F3_QA=PASSED RACES=6 CONNECTIONS=2 BROWSER_ROUTES=3", flush=True)
+    print("CI_F3_QA=PASSED RACES=6 CONNECTIONS=2 BROWSER_ROUTES=4", flush=True)
     print("CI_F6_QA=PASSED RACES=4 CONNECTIONS=2 BROWSER_ROUTES=3", flush=True)
-    print("CI_Q2_QA=PASSED RACES=4 CONNECTIONS=2 BROWSER_ROUTES=5", flush=True)
-    print("CI_Q3_QA=PASSED RACES=3 CONNECTIONS=2 BROWSER_ROUTES=3", flush=True)
+    print("CI_Q2_QA=PASSED RACES=4 CONNECTIONS=2 BROWSER_ROUTES=2", flush=True)
+    print("CI_Q3_QA=PASSED RACES=3 CONNECTIONS=2 BROWSER_ROUTES=1", flush=True)
 
 
 if __name__ == "__main__":
