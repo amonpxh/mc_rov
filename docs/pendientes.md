@@ -30,8 +30,17 @@
   de navegador. El navegador avanzó hasta la comprobación de fecha de F3.
   Se corrigió localmente el ensayo para enfocar el control nativo antes de
   comprobar su campo editable. El verificador también usa los recorridos
-  vigentes de F3, Q2 y Q3. Pendientes los controles de navegador y la
-  regresión integral del nuevo candidato. Sin integración ni despliegue.
+  vigentes de F3, Q2 y Q3. El ensayo aislado de `454c123` aprobó cinco
+  casos de navegador operativo, siete del tablero y 122 HOOT. Pasaron
+  cuatro carreras F6 con dos conexiones. La regresión integral ejecutó
+  1.742 casos con cinco fallos y seis errores. Los casos afectados son
+  aceptación de equipo nuevo, fichas, Centro de trabajo y entrada nativa.
+  La base temporal se eliminó. El diagnóstico encontró fixtures del flujo
+  anterior. Las pruebas locales preparan historial previo a la acreditación
+  de fabricación, emiten fichas por su acción real y confirman la advertencia
+  nativa de stock antes de probar el bloqueo de recepción. Queda ejecutar
+  los 11 casos y la regresión nativa. El #133 sigue
+  en borrador con `5456c7c`, sin publicar el candidato, integrar ni desplegar.
 
 ## Cierre del ensayo y candidato del PR #133 — 2026-12-09
 

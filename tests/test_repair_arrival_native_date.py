@@ -23,7 +23,9 @@ class TestRepairArrivalNativeDate(TransactionCase):
         repair.lot_id.mc_propietario_id = repair.company_id.partner_id
         self.assertFalse(repair.mc_receipt_needed_to_start)
         repair.lot_id.mc_propietario_id = repair.partner_id
-        repair.action_validate()
+        warning = repair.action_validate()
+        self.assertEqual(warning["res_model"], "stock.warn.insufficient.qty.repair")
+        self.env[warning["res_model"]].with_context(**warning["context"]).create({}).action_done()
         self.assertTrue(repair.mc_receipt_needed_to_start)
         with self.assertRaisesRegex(UserError, "recepción"):
             repair.action_repair_start()

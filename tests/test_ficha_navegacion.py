@@ -4,6 +4,7 @@ from odoo.exceptions import AccessError
 from odoo.tests.common import new_test_user
 from odoo.tools.safe_eval import safe_eval
 
+from .acceptance_activity_common import emit_test_fen
 from .test_mc_rov_revision import RevisionCommon
 
 
@@ -22,9 +23,9 @@ class TestFichaNavegacion(RevisionCommon):
 
     def test_retomar_abre_la_ficha_elegida_sin_crear_otra(self):
         modelo = self.env["mc.rov.ficha.equipo.nuevo"]
-        for estado in ("borrador", "emitida"):
-            ficha = self._ficha(estado=estado)
-            self._ficha()
+        draft = self._ficha()
+        issued = emit_test_fen(self, self._ficha())
+        for ficha in (draft, issued):
             antes = ficha.read()
             cantidad = modelo.search_count([])
             accion = self._accion(ficha, "action_abrir")
@@ -45,7 +46,8 @@ class TestFichaNavegacion(RevisionCommon):
         ficha.write({"rnd_id": rnd.id, "trn_id": trn.id})
         self._revision(tipo="rendimiento", fecha="2026-10-07")
         self._revision(tipo="terreno", fecha="2026-10-07")
-        for registro in (ficha, self._ficha(rnd_id=rnd.id, trn_id=trn.id, estado="emitida")):
+        issued = emit_test_fen(self, self._ficha(rnd_id=rnd.id, trn_id=trn.id))
+        for registro in (ficha, issued):
             antes = registro.read()
             for metodo, modelo, destino in (
                 ("action_abrir_equipo", "stock.lot", self.lot.id),

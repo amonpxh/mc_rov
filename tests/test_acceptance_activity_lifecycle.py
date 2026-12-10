@@ -60,6 +60,8 @@ class TestAcceptanceActivityLifecycle(AcceptanceActivityCommon):
         rnd = self._selected(service, lot)
         trn = self._selected(service, lot, "terreno")
         if production:
+            # La emisión acredita un resultado conjunto completo sobre esta fabricación.
+            (rnd | trn).write({"mc_correction_required": "no", "mc_retest_required": "no"})
             self.env["mc.rov.new.acceptance"].start_attempt(production.id, lot.id, rnd.id, trn.id)
         rnd.action_confirmar()
         trn.action_confirmar()
