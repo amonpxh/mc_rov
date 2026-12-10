@@ -14,7 +14,19 @@
   `deserializeDate` en Selección de pruebas. Ese paso impidió ejecutar la
   carrera F6 y el navegador en la base efímera. El contrato de fechas del
   simulador se corrigió localmente y las 236 pruebas puras pasaron.
-  Falta publicar la corrección para validar Odoo. Sin integración ni despliegue.
+  Se publicó `5456c7c` en el #133 en borrador. Selección de pruebas, lint,
+  Gitleaks, título y versionado pasaron. En el primer intento del CI
+  `48345903027` pasaron los 76 controles focalizados de Odoo y las cuatro
+  carreras F6 con dos conexiones. El artefacto confirma una confirmación y un
+  rechazo en el conflicto de fechas, con una sola llegada acreditada. El
+  navegador quedó pendiente por un HTTP 500 de Ubuntu al descargar la
+  dependencia de audio de Chrome. El segundo intento del mismo commit falló
+  en la misma descarga y la consulta directa del 10 de diciembre devolvió
+  HTTP 500. La corrección local fija la versión `1.2.11-1ubuntu0.6` del
+  archivo oficial. El descargador real verificó la huella y rechazó una
+  incorrecta. El archivo de seguridad de Ubuntu devolvió la misma huella.
+  Pendientes los controles de navegador y la regresión integral con el
+  candidato corregido. Sin integración ni despliegue.
 
 ## Cierre del ensayo y candidato del PR #133 — 2026-12-09
 
