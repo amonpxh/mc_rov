@@ -1,5 +1,13 @@
 # Changelog
 
+## [19.0.25.13.1] — 2026-12-11
+
+### Correcciones y mejoras
+
+- fix(vistas): conservar la actualización desde Q2 (#137) (`63747c934a93`).
+
+Entrega de código; no acredita instalación ni activación en producción.
+
 ## [19.0.25.13.0] — 2026-12-10
 
 ### Funcionalidades
