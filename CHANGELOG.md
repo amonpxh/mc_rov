@@ -1,5 +1,13 @@
 # Changelog
 
+## [19.0.25.13.0] — 2026-12-10
+
+### Funcionalidades
+
+- feat(taller): simplificar el flujo operativo y sus indicadores (#133) (`afe0cab0a635`).
+
+Entrega de código; no acredita instalación ni activación en producción.
+
 ## [19.0.25.12.0] — 2026-11-20
 
 ### Funcionalidades
